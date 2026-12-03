@@ -1,0 +1,293 @@
+{# The "Marketing mailings" window of the Mail page. Tabs: Mailings (campaigns), Subscribers, Settings. #}
+{% set mk_tab = mk.tab ?: 'campaigns' %}
+{% macro cform(id, v, e, locales, st, notes) %}
+<form method="POST" action="/admin/mailer/campaigns{{ id ? '/' ~ id : '' }}" novalidate class="space-y-4">
+    {{ csrf.field()|raw }}
+    <div>
+        <label class="mb-1 block text-sm font-medium text-slate-700" for="mkc-name-{{ id }}">{{ translator.trans('newsletter_c_name') }}</label>
+        <input id="mkc-name-{{ id }}" name="name" value="{{ v.name }}" maxlength="120" class="w-full rounded-md border px-3 py-2 text-sm {{ e.name is defined ? 'border-red-500' : 'border-slate-300' }}">
+        {% if e.name is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.name) }}</p>{% endif %}
+    </div>
+    <div>
+        <label class="mb-1 block text-sm font-medium text-slate-700" for="mkc-subject-{{ id }}">{{ translator.trans('newsletter_c_subject') }}</label>
+        <input id="mkc-subject-{{ id }}" name="subject" value="{{ v.subject }}" maxlength="200" class="w-full rounded-md border px-3 py-2 text-sm {{ e.subject is defined ? 'border-red-500' : 'border-slate-300' }}">
+        {% if e.subject is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.subject) }}</p>{% endif %}
+    </div>
+    <div>
+        <label class="mb-1 block text-sm font-medium text-slate-700" for="mkc-format-{{ id }}">{{ translator.trans('newsletter_c_format') }}</label>
+        <select id="mkc-format-{{ id }}" name="format" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm sm:w-auto">
+            <option value="text" {{ v.format|default('text') == 'text' ? 'selected' : '' }}>{{ translator.trans('newsletter_c_format_text') }}</option>
+            <option value="html" {{ v.format|default('text') == 'html' ? 'selected' : '' }}>{{ translator.trans('newsletter_c_format_html') }}</option>
+        </select>
+        {% if e.format is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.format) }}</p>{% endif %}
+    </div>
+    <div>
+        <label class="mb-1 block text-sm font-medium text-slate-700" for="mkc-body-{{ id }}">{{ translator.trans('newsletter_c_body') }}</label>
+        <textarea id="mkc-body-{{ id }}" name="body" rows="8" maxlength="50000" class="w-full rounded-md border px-3 py-2 font-mono text-sm {{ e.body is defined ? 'border-red-500' : 'border-slate-300' }}">{{ v.body }}</textarea>
+        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('newsletter_c_body_hint') }} {{ translator.trans('newsletter_c_body_hint_html') }}</p>
+        {% if e.body is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.body) }}</p>{% endif %}
+    </div>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+            <label class="mb-1 block text-sm font-medium text-slate-700" for="mkc-locale-{{ id }}">{{ translator.trans('newsletter_c_locale') }}</label>
+            <select id="mkc-locale-{{ id }}" name="locale" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+                <option value="">{{ translator.trans('newsletter_c_locale_all') }}</option>
+                {% for l in locales %}<option value="{{ l }}" {{ v.locale == l ? 'selected' : '' }}>{{ l }}{% if notes[l] is defined %} — {{ translator.trans('newsletter_c_locale_incomplete', {fallback: notes[l]}) }}{% endif %}</option>{% endfor %}
+            </select>
+            {% if e.locale is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.locale) }}</p>{% endif %}
+        </div>
+        <div>
+            <label class="mb-1 block text-sm font-medium text-slate-700" for="mkc-when-{{ id }}">{{ translator.trans('newsletter_c_schedule') }}</label>
+            <input id="mkc-when-{{ id }}" type="datetime-local" name="scheduled_at" value="{{ v.scheduled_at }}" class="w-full rounded-md border px-3 py-2 text-sm {{ e.scheduled_at is defined ? 'border-red-500' : 'border-slate-300' }}">
+            <p class="mt-1 text-xs text-slate-500">{{ translator.trans('newsletter_c_schedule_hint') }}</p>
+            {% if e.scheduled_at is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.scheduled_at) }}</p>{% endif %}
+        </div>
+    </div>
+    <div class="flex flex-wrap items-end gap-3 border-t border-slate-200 pt-4">
+        <button type="submit" name="do" value="save" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('newsletter_c_save') }}</button>
+ <button type="submit" name="do" value="preview" formaction="/admin/mailer/campaigns/preview" formtarget="_blank" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('newsletter_c_preview') }}</button>
+        <button type="submit" name="do" value="start" data-confirm-submit="{{ translator.trans('newsletter_c_start_confirm') }}" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('newsletter_c_start') }}</button>
+        <div class="ml-auto flex flex-wrap items-end gap-2">
+            <div>
+                <label class="sr-only" for="mkc-test-{{ id }}">{{ translator.trans('newsletter_c_test_to') }}</label>
+                <input id="mkc-test-{{ id }}" type="email" name="test_to" value="{{ v.test_to|default('') }}" maxlength="190" placeholder="{{ translator.trans('newsletter_c_test_to') }}" class="rounded-md border px-3 py-2 text-sm {{ e.test_to is defined ? 'border-red-500' : 'border-slate-300' }}">
+            </div>
+            <button type="submit" name="do" value="test" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('newsletter_c_test') }}</button>
+        </div>
+    </div>
+    {% if e.test_to is defined %}<p class="text-sm text-red-600" role="alert">{{ translator.trans(e.test_to) }}</p>{% endif %}
+</form>
+{% endmacro %}
+{% import _self as cf %}
+<dialog id="mailer-marketing" class="m-0 h-full w-full max-w-none bg-transparent p-0 backdrop:bg-slate-900/60 sm:m-auto sm:h-auto sm:max-h-[92vh] sm:w-[min(64rem,94vw)]" aria-labelledby="mk-title" {{ mk.tab ? 'data-open' : '' }}>
+    <div class="flex h-full flex-col bg-white sm:max-h-[92vh] sm:rounded-lg">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+            <h2 id="mk-title" class="text-lg font-semibold text-slate-900">{{ translator.trans('newsletter_title') }}</h2>
+            <button type="button" data-mk-close class="rounded-md p-2 text-slate-500 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="{{ translator.trans('close') }}">&times;</button>
+        </div>
+        <div class="flex gap-1 border-b border-slate-200 px-3 sm:px-4" role="tablist">
+            {% for t in ['campaigns', 'subscribers', 'settings'] %}
+            <button type="button" role="tab" data-mk-tab="{{ t }}" aria-selected="{{ mk_tab == t ? 'true' : 'false' }}" class="border-b-2 px-3 py-2.5 text-sm font-medium {{ mk_tab == t ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-600 hover:text-slate-900' }}">{{ translator.trans('newsletter_tab_' ~ t) }}</button>
+            {% endfor %}
+        </div>
+        <div class="flex-1 overflow-y-auto p-4 sm:p-5">
+            <section data-mk-panel="campaigns" class="{{ mk_tab == 'campaigns' ? '' : 'hidden' }}" role="tabpanel">
+                {% if not mk.bg.ready %}<p class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">{{ translator.trans('newsletter_bg_warning') }}</p>{% endif %}
+                {% set empty_v = {name: '', subject: '', body: '', locale: '', scheduled_at: ''} %}
+                {% set f = mk.form %}
+                <details class="mb-5 rounded-md border border-slate-200" {{ f and f.id == 0 ? 'open' : '' }}>
+                    <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-slate-800">{{ translator.trans('newsletter_c_new') }}</summary>
+                    <div class="border-t border-slate-200 p-4">{{ cf.cform(0, f and f.id == 0 ? f.values : empty_v, f and f.id == 0 ? f.errors : {}, mk.locales, null, mk.locale_notes) }}</div>
+                </details>
+                {% if mk.campaigns is empty %}
+                <p class="text-sm text-slate-500">{{ translator.trans('newsletter_c_empty') }}</p>
+                {% endif %}
+                <div class="space-y-3">
+                {% for c in mk.campaigns %}
+                <article class="rounded-md border border-slate-200 p-4">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <h3 class="break-words text-sm font-semibold text-slate-900">{{ c.name }}</h3>
+                            <p class="break-words text-xs text-slate-500">{{ c.subject }}</p>
+                        </div>
+                        <span class="inline-block rounded px-2 py-0.5 text-xs font-medium {{ c.status == 'finished' ? 'bg-green-100 text-green-800' : (c.status == 'sending' ? 'bg-blue-100 text-blue-800' : (c.status == 'paused' ? 'bg-red-100 text-red-700' : (c.status == 'cancelled' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800'))) }}">{{ translator.trans('newsletter_cs_' ~ c.status) }}</span>
+                    </div>
+                    <p class="mt-2 text-xs text-slate-600">
+                        {% if c.status == 'draft' %}{{ translator.trans('newsletter_c_audience', {count: c.audience}) }}{% else %}{{ translator.trans('newsletter_c_progress', {sent: c.sent, total: c.total, failed: c.failed}) }}{% endif %}
+                        {% if c.locale %} · {{ c.locale }}{% endif %}
+                        {% if c.scheduled_local %} · {{ translator.trans('newsletter_c_at') }} {{ c.scheduled_local|replace({'T': ' '}) }}{% endif %}
+                    </p>
+                    {% if c.status == 'paused' and c.last_error %}<p class="mt-1 break-words text-xs text-red-600">{{ translator.trans('newsletter_c_paused_note', {error: c.last_error}) }}</p>{% endif %}
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        {% for act in (c.status == 'paused' ? ['resume', 'cancel'] : (c.status in ['scheduled', 'sending'] ? ['cancel'] : (c.status == 'draft' ? [] : ['delete']))) %}
+                        <form method="POST" action="/admin/mailer/campaigns/{{ c.id }}/{{ act }}" {% if act == 'delete' or act == 'cancel' %}data-confirm-submit="{{ translator.trans('newsletter_c_' ~ act ~ '_confirm') }}"{% endif %}>{{ csrf.field()|raw }}
+                            <button type="submit" class="rounded-md border px-3 py-1.5 text-xs font-medium {{ act == 'resume' ? 'border-blue-300 text-blue-700 hover:bg-blue-50' : 'border-red-200 text-red-700 hover:bg-red-50' }}">{{ translator.trans('newsletter_c_' ~ act) }}</button></form>
+                        {% endfor %}
+                    </div>
+                    {% if c.status == 'draft' %}
+                    <details class="mt-2" {{ f and f.id == c.id ? 'open' : '' }}>
+                        <summary class="cursor-pointer text-sm text-blue-700">{{ translator.trans('newsletter_c_edit') }}</summary>
+                        <div class="mt-3">{{ cf.cform(c.id, f and f.id == c.id ? f.values : {name: c.name, subject: c.subject, body: c.body, format: c.format, locale: c.locale, scheduled_at: c.scheduled_local}, f and f.id == c.id ? f.errors : {}, mk.locales, null, mk.locale_notes) }}
+                        <form method="POST" action="/admin/mailer/campaigns/{{ c.id }}/delete" class="mt-3" data-confirm-submit="{{ translator.trans('newsletter_c_delete_confirm') }}">{{ csrf.field()|raw }}<button type="submit" class="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50">{{ translator.trans('newsletter_c_delete') }}</button></form></div>
+                    </details>
+                    {% endif %}
+                </article>
+                {% endfor %}
+                </div>
+            </section>
+
+            <section data-mk-panel="subscribers" class="{{ mk_tab == 'subscribers' ? '' : 'hidden' }}" role="tabpanel">
+                <div class="mb-4 grid grid-cols-2 gap-2 text-center sm:grid-cols-5">
+                    {% for st in mk.statuses %}
+                    <a href="/admin/mailer?mk=subscribers&ms={{ st }}#mailer-marketing" class="rounded-md border px-2 py-2 text-xs {{ mk.status == st ? 'border-blue-600 bg-blue-50' : 'border-slate-200 hover:bg-slate-50' }}"><span class="block text-lg font-semibold text-slate-900">{{ mk.counts[st] }}</span>{{ translator.trans('newsletter_status_' ~ st) }}</a>
+                    {% endfor %}
+                </div>
+                <form method="GET" action="/admin/mailer" class="mb-4 flex flex-wrap gap-2">
+                    <input type="hidden" name="mk" value="subscribers">
+                    <label class="sr-only" for="mk-search">{{ translator.trans('newsletter_search') }}</label>
+                    <input id="mk-search" type="search" name="mq" value="{{ mk.search }}" maxlength="100" placeholder="{{ translator.trans('newsletter_search') }}" class="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm">
+                    <label class="sr-only" for="mk-status">{{ translator.trans('mailer_col_status') }}</label>
+                    <select id="mk-status" name="ms" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
+                        <option value="">{{ translator.trans('mailer_status_all') }}</option>
+                        {% for st in mk.statuses %}<option value="{{ st }}" {{ mk.status == st ? 'selected' : '' }}>{{ translator.trans('newsletter_status_' ~ st) }}</option>{% endfor %}
+                    </select>
+                    <button type="submit" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('newsletter_filter') }}</button>
+                    <a href="/admin/mailer/marketing/export?mq={{ mk.search|url_encode }}&ms={{ mk.status }}" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('newsletter_export') }}</a>
+                </form>
+                {% if mk.crm_left > 0 %}
+                <form method="POST" action="/admin/mailer/marketing/reconfirm" class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-confirm-submit="{{ translator.trans('newsletter_reconfirm_confirm') }}">
+                    {{ csrf.field()|raw }}
+                    <p class="mb-2">{{ translator.trans('newsletter_reconfirm_text', {count: mk.crm_left, batch: mk.batch}) }}</p>
+                    <button type="submit" class="rounded-md bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700">{{ translator.trans('newsletter_reconfirm_button') }}</button>
+                </form>
+                {% endif %}
+                {% if mk.list.rows is empty %}
+                <p class="text-sm text-slate-500">{{ translator.trans('newsletter_empty') }}</p>
+                {% else %}
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-sm">
+                        <thead><tr class="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
+                            <th class="py-2 pr-4">{{ translator.trans('newsletter_col_email') }}</th><th class="py-2 pr-4">{{ translator.trans('mailer_col_status') }}</th>
+                            <th class="py-2 pr-4">{{ translator.trans('newsletter_col_source') }}</th><th class="py-2 pr-4">{{ translator.trans('newsletter_col_proof') }}</th><th class="py-2"><span class="sr-only">{{ translator.trans('mailer_col_actions') }}</span></th>
+                        </tr></thead>
+                        <tbody>
+                        {% for s in mk.list.rows %}
+                        <tr class="border-b border-slate-100 align-top">
+                            <td class="py-2 pr-4 break-all">{{ s.email }}<span class="block text-xs text-slate-400">{{ s.locale }}</span></td>
+                            <td class="py-2 pr-4"><span class="inline-block rounded px-2 py-0.5 text-xs font-medium {{ s.status == 'confirmed' ? 'bg-green-100 text-green-800' : (s.status == 'unsubscribed' ? 'bg-slate-200 text-slate-700' : (s.status in ['bounced', 'complained'] ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800')) }}">{{ translator.trans('newsletter_status_' ~ s.status) }}</span></td>
+                            <td class="py-2 pr-4">{{ s.source ? translator.trans('newsletter_source_' ~ s.source) : '—' }}</td>
+                            <td class="py-2 pr-4 text-xs text-slate-500">
+                                {{ translator.trans('newsletter_proof_asked') }}: {{ s.consent_at }}{% if s.consent_ip %} · {{ s.consent_ip }}{% endif %}
+                                {% if s.confirmed_at %}<br>{{ translator.trans('newsletter_proof_confirmed') }}: {{ s.confirmed_at }}{% endif %}
+                                {% if s.unsubscribed_at %}<br>{{ translator.trans('newsletter_proof_unsubscribed') }}: {{ s.unsubscribed_at }}{% endif %}
+                                {% if s.status_reason %}<br>{{ translator.trans('newsletter_proof_reason') }}: {{ s.status_reason }}{% endif %}
+                            </td>
+                            <td class="py-2"><div class="flex flex-wrap gap-2">
+                                {% if s.status == 'pending' %}
+                                <form method="POST" action="/admin/mailer/marketing/{{ s.id }}/resend">{{ csrf.field()|raw }}<input type="hidden" name="mq" value="{{ mk.search }}"><input type="hidden" name="ms" value="{{ mk.status }}"><input type="hidden" name="mp" value="{{ mk.list.page }}"><button type="submit" class="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('newsletter_resend') }}</button></form>
+                                {% endif %}
+                                <form method="POST" action="/admin/mailer/marketing/{{ s.id }}/delete" data-confirm-submit="{{ translator.trans('newsletter_delete_confirm') }}">{{ csrf.field()|raw }}<input type="hidden" name="mq" value="{{ mk.search }}"><input type="hidden" name="ms" value="{{ mk.status }}"><input type="hidden" name="mp" value="{{ mk.list.page }}"><button type="submit" class="rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50">{{ translator.trans('mailer_delete') }}</button></form>
+                            </div></td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if mk.list.pages > 1 %}
+                {% set mq = 'mk=subscribers&mq=' ~ mk.search|url_encode ~ '&ms=' ~ mk.status %}
+                <nav class="mt-4 flex items-center justify-between text-sm" aria-label="{{ translator.trans('newsletter_tab_subscribers') }}">
+                    {% if mk.list.page > 1 %}<a class="text-blue-700 hover:underline" href="/admin/mailer?{{ mq }}&mp={{ mk.list.page - 1 }}#mailer-marketing">&larr; {{ translator.trans('mailer_prev') }}</a>{% else %}<span></span>{% endif %}
+                    <span class="text-slate-500">{{ mk.list.page }} / {{ mk.list.pages }}</span>
+                    {% if mk.list.page < mk.list.pages %}<a class="text-blue-700 hover:underline" href="/admin/mailer?{{ mq }}&mp={{ mk.list.page + 1 }}#mailer-marketing">{{ translator.trans('mailer_next') }} &rarr;</a>{% else %}<span></span>{% endif %}
+                </nav>
+                {% endif %}
+                {% endif %}
+                <p class="mt-4 text-xs text-slate-400">{{ translator.trans('newsletter_proof_note') }}</p>
+            </section>
+
+            <section data-mk-panel="settings" class="{{ mk_tab == 'settings' ? '' : 'hidden' }}" role="tabpanel">
+                <div class="mb-6 max-w-xl rounded-md border p-4 text-sm {{ mk.bg.ready ? 'border-green-200 bg-green-50 text-green-900' : 'border-amber-200 bg-amber-50 text-amber-900' }}" role="status">
+                    <h3 class="mb-2 font-semibold">{{ translator.trans('newsletter_bg_title') }}</h3>
+                    {% if mk.bg.sync %}
+                    <p>{{ translator.trans('newsletter_bg_sync') }}</p>
+                    {% elseif mk.bg.ready %}
+                    <p>{{ translator.trans('newsletter_bg_ok', {time: mk.bg.last_tick}) }}</p>
+                    {% else %}
+                    <ul class="list-disc space-y-1 pl-5">
+                        <li>{{ translator.trans('newsletter_bg_task_' ~ mk.bg.task) }}</li>
+                        <li>{{ translator.trans('newsletter_bg_manager_' ~ mk.bg.manager, {time: mk.bg.last_tick}) }}</li>
+                    </ul>
+                    {% if mk.bg.task != 'on' %}
+                    <form method="POST" action="/admin/mailer/marketing/worker" class="mt-3">{{ csrf.field()|raw }}
+                        <button type="submit" class="rounded-md bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700">{{ translator.trans('newsletter_bg_button') }}</button></form>
+                    {% endif %}
+                    {% if mk.bg.manager != 'ok' %}<p class="mt-3">{{ translator.trans('newsletter_bg_setup') }}</p>{% endif %}
+                    {% endif %}
+                </div>
+                <div class="mb-6 max-w-xl rounded-md border border-slate-200 p-4 text-sm">
+                    <h3 class="mb-1 font-semibold text-slate-900">{{ translator.trans('newsletter_wh_title') }}</h3>
+                    <p class="mb-3 text-slate-600">{{ translator.trans('newsletter_wh_intro') }}</p>
+                    {% if mk.wh.secret %}
+                    {% for p in ['brevo', 'sendgrid'] %}
+                    <label class="mb-1 block text-xs font-medium text-slate-600" for="mk-wh-{{ p }}">{{ translator.trans('newsletter_wh_url_' ~ p) }}</label>
+                    <input id="mk-wh-{{ p }}" type="text" readonly value="{{ mk.wh.base ~ p ~ '/' ~ mk.wh.secret }}" data-select-on-focus class="mb-3 w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs">
+                    {% endfor %}
+                    <form method="POST" action="/admin/mailer/marketing/webhook" class="mb-4" data-confirm-submit="{{ translator.trans('newsletter_wh_new_confirm') }}">{{ csrf.field()|raw }}
+                        <button type="submit" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('newsletter_wh_new') }}</button></form>
+                    <form method="POST" action="/admin/mailer/marketing/webhook-key" class="space-y-2">{{ csrf.field()|raw }}
+                        <label class="block text-xs font-medium text-slate-600" for="mk-wh-key">{{ translator.trans('newsletter_wh_key_label') }}</label>
+                        <textarea id="mk-wh-key" name="sendgrid_key" rows="2" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="{{ mk.wh.has_key ? '••••••••' : '' }}" class="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs"></textarea>
+                        <p class="text-xs text-slate-500">{{ translator.trans(mk.wh.has_key ? 'newsletter_wh_key_set' : 'newsletter_wh_key_hint') }}</p>
+                        <button type="submit" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('newsletter_wh_key_save') }}</button>
+                    </form>
+                    {% else %}
+                    <form method="POST" action="/admin/mailer/marketing/webhook">{{ csrf.field()|raw }}
+                        <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('newsletter_wh_create') }}</button></form>
+                    {% endif %}
+                </div>
+                <div class="mb-6 max-w-xl rounded-md border border-slate-200 p-4 text-sm">
+                    <h3 class="mb-1 font-semibold text-slate-900">{{ translator.trans('newsletter_ts_title') }}</h3>
+                    <p class="mb-3 text-slate-600">{{ translator.trans('newsletter_ts_intro') }}</p>
+                    <form method="POST" action="/admin/mailer/marketing/turnstile" class="space-y-3">{{ csrf.field()|raw }}
+                        <label class="flex items-start gap-3 text-slate-800"><input type="checkbox" name="ts_on" value="1" {{ mk.ts.on ? 'checked' : '' }} class="mt-0.5 h-4 w-4 rounded border-slate-300"><span>{{ translator.trans('newsletter_ts_on') }}</span></label>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600" for="mk-ts-site">{{ translator.trans('newsletter_ts_site') }}</label>
+                            <input id="mk-ts-site" type="text" name="ts_site" value="{{ mk.ts.site }}" maxlength="80" autocomplete="off" spellcheck="false" class="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600" for="mk-ts-secret">{{ translator.trans('newsletter_ts_secret') }}</label>
+                            <input id="mk-ts-secret" type="password" name="ts_secret" value="" maxlength="100" autocomplete="new-password" spellcheck="false" placeholder="{{ mk.ts.has_secret ? '••••••••' : '' }}" class="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs">
+                            <p class="mt-1 text-xs text-slate-500">{{ translator.trans(mk.ts.has_secret ? 'newsletter_ts_secret_set' : 'newsletter_ts_secret_hint') }}</p>
+                        </div>
+                        <p class="text-xs {{ mk.ts.active ? 'text-green-700' : 'text-slate-500' }}">{{ translator.trans(mk.ts.active ? 'newsletter_ts_state_on' : 'newsletter_ts_state_off') }}</p>
+                        <button type="submit" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('newsletter_ts_save') }}</button>
+                    </form>
+                </div>
+                <form method="POST" action="/admin/mailer/marketing/settings" class="max-w-xl space-y-4">
+                    {{ csrf.field()|raw }}
+                    <label class="flex items-start gap-3 text-sm text-slate-800"><input type="checkbox" name="optin" value="1" {{ mk.optin ? 'checked' : '' }} class="mt-0.5 h-4 w-4 rounded border-slate-300"><span>{{ translator.trans('newsletter_set_optin') }}<span class="block text-xs text-slate-500">{{ translator.trans('newsletter_set_optin_hint') }}</span></span></label>
+                    <fieldset class="space-y-3 border-t border-slate-200 pt-4">
+                        <legend class="mb-1 text-sm font-medium text-slate-700">{{ translator.trans('newsletter_set_forms') }}</legend>
+                        {% for form, on in mk.forms %}
+                        <label class="flex items-start gap-3 text-sm text-slate-800"><input type="checkbox" name="forms[{{ form }}]" value="1" {{ on ? 'checked' : '' }} class="mt-0.5 h-4 w-4 rounded border-slate-300"><span>{{ translator.trans('newsletter_set_form_' ~ form) }}</span></label>
+                        {% endfor %}
+                    </fieldset>
+                    <fieldset class="grid grid-cols-1 gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
+                        <legend class="mb-1 text-sm font-medium text-slate-700">{{ translator.trans('newsletter_set_limits') }}</legend>
+                        <div><label class="mb-1 block text-sm text-slate-700" for="mk-per-minute">{{ translator.trans('newsletter_set_per_minute') }}</label>
+                            <input id="mk-per-minute" name="per_minute" inputmode="numeric" value="{{ mk.per_minute }}" maxlength="4" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"></div>
+                        <div><label class="mb-1 block text-sm text-slate-700" for="mk-per-day">{{ translator.trans('newsletter_set_per_day') }}</label>
+                            <input id="mk-per-day" name="per_day" inputmode="numeric" value="{{ mk.per_day }}" maxlength="7" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+                            <p class="mt-1 text-xs text-slate-500">{{ translator.trans('newsletter_set_per_day_hint') }}</p></div>
+                    </fieldset>
+                    <p class="text-xs text-slate-500">{{ translator.trans('newsletter_set_protect') }}</p>
+                    <button type="submit" class="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+                </form>
+            </section>
+        </div>
+    </div>
+</dialog>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var dlg = document.getElementById('mailer-marketing');
+    if (!dlg) { return; }
+    function open(tab) {
+        if (typeof dlg.showModal === 'function' && !dlg.open) { dlg.showModal(); } else { dlg.setAttribute('open', ''); }
+        if (tab) { show(tab); }
+    }
+    function show(tab) {
+        dlg.querySelectorAll('[data-mk-panel]').forEach(function (p) { p.classList.toggle('hidden', p.getAttribute('data-mk-panel') !== tab); });
+        dlg.querySelectorAll('[data-mk-tab]').forEach(function (b) {
+            var on = b.getAttribute('data-mk-tab') === tab;
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+            b.classList.toggle('border-blue-600', on); b.classList.toggle('text-blue-700', on);
+            b.classList.toggle('border-transparent', !on); b.classList.toggle('text-slate-600', !on);
+        });
+    }
+    document.querySelectorAll('[data-mk-open]').forEach(function (b) { b.addEventListener('click', function () { open(); }); });
+    dlg.querySelectorAll('[data-mk-tab]').forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-mk-tab')); }); });
+    dlg.querySelector('[data-mk-close]').addEventListener('click', function () { dlg.close ? dlg.close() : dlg.removeAttribute('open'); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg && dlg.close) { dlg.close(); } });
+    if (dlg.hasAttribute('data-open')) { open(); }
+})();
+</script>

@@ -1,0 +1,35 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% set e = errors %}
+{% set action = class ? '/admin/settings/checkout/tax/classes/' ~ class.id : '/admin/settings/checkout/tax/classes' %}
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+<form method="POST" action="{{ action }}" class="max-w-xl space-y-6" novalidate>
+    {{ csrf.field()|raw }}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="tax-class-title">
+        <h2 id="tax-class-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('settings', 'w-5 h-5') }}</span>{{ translator.trans(class ? 'tax_class_edit' : 'tax_class_new') }}
+        </h2>
+        <div class="p-5">
+            {{ f.input('name', 'name', translator.trans('tax_class_name'), values.name, e.name is defined ? translator.trans(e.name, params.name|default({})) : '', {required: true, maxlength: limit, autocomplete: 'off'}, translator.trans('tax_class_name_hint')) }}
+            <p class="mb-5 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{{ translator.trans('tax_class_form_hint') }}</p>
+            <label class="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="is_default" value="1" class="rounded border-slate-300"{% if values.is_default %} checked{% endif %}>
+                {{ translator.trans('tax_class_default') }}
+            </label>
+            <p class="mt-1 ml-6 text-xs text-slate-500">{{ translator.trans('tax_class_default_hint') }}</p>
+            {% if e.is_default is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.is_default) }}</p>{% endif %}
+        </div>
+    </section>
+    <div class="flex flex-wrap gap-3">
+        <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        <a href="/admin/settings/checkout#taxes" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+    </div>
+</form>
+{% endblock %}

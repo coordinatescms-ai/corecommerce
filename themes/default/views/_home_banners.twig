@@ -1,0 +1,21 @@
+{# Banner rotator. banners: desktop, mobile, link, alt #}
+{% set labels = {prev: translator.trans('carousel_prev'), next: translator.trans('carousel_next'), first: translator.trans('carousel_first'), last: translator.trans('carousel_last'), slideX: translator.trans('carousel_go_to'), pageX: translator.trans('carousel_go_to'), slide: translator.trans('banner_slide_label'), slideLabel: translator.trans('carousel_slide_label'), carousel: translator.trans('carousel_role')} %}
+<section class="mb-12" aria-label="{{ translator.trans('banner_carousel_label') }}">
+    <div class="splide overflow-hidden rounded-lg" data-carousel="banners" data-i18n="{{ labels|json_encode|e('html_attr') }}">
+        <div class="splide__track">
+            <ul class="splide__list">
+                {% for b in banners %}
+                <li class="splide__slide">
+                    {% if b.link %}<a href="{{ b.link }}" class="block h-full">{% else %}<div class="h-full">{% endif %}
+                    <picture>
+                        {% if b.mobile %}<source media="(max-width: 639px)" srcset="{{ b.mobile }}">{% endif %}
+                        <img src="{{ b.desktop }}" alt="{{ b.alt }}" class="block w-full object-cover {{ b.mobile ? 'aspect-square sm:aspect-[16/5]' : 'aspect-[16/5]' }}"
+                             {% if loop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
+                    </picture>
+                    {% if b.link %}</a>{% else %}</div>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</section>

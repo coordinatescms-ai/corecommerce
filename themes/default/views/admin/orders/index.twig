@@ -1,0 +1,87 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ translator.trans('admin_menu_orders') }}{% endblock %}
+
+{% block content %}
+{% set query = (data.q != '' ? '&q=' ~ data.q|url_encode : '') ~ (data.status != '' ? '&status=' ~ data.status|url_encode : '') %}
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_orders') }}</h1>
+    <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+        <form method="POST" action="/admin/orders/sync" class="flex-1 sm:flex-none">
+            {{ csrf.field()|raw }}
+            <button type="submit" class="w-full rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ translator.trans('orders_sync') }}</button>
+        </form>
+        <button type="button" data-order-open="/admin/orders/new" class="flex-1 sm:flex-none rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">+ {{ translator.trans('orders_add') }}</button>
+    </div>
+</div>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm">
+    <form method="GET" action="/admin/orders" role="search" class="px-5 py-4 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-[1fr_14rem_auto] gap-2">
+        <label for="orders-q" class="sr-only">{{ translator.trans('orders_search') }}</label>
+        <input id="orders-q" name="q" type="search" value="{{ data.q }}" maxlength="100" placeholder="{{ translator.trans('orders_search') }}" autocomplete="off"
+               class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <label for="orders-status" class="sr-only">{{ translator.trans('orders_status') }}</label>
+        <select id="orders-status" name="status" class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">{{ translator.trans('orders_status_all') }}</option>
+            {% for s in statuses %}<option value="{{ s }}"{{ data.status == s ? ' selected' : '' }}>{{ translator.trans('order_status_' ~ s) }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('search') }}</button>
+    </form>
+
+    {% if data.rows is empty %}
+    <p class="px-5 py-10 text-center text-slate-500">{{ translator.trans(data.q != '' or data.status != '' ? 'orders_search_empty' : 'orders_empty') }}</p>
+    {% else %}
+    <div class="relative overflow-x-auto">
+        <table class="w-full min-w-[820px] text-sm">
+            <thead>
+                <tr class="text-left text-slate-600 border-b border-slate-200">
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('orders_col_id') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('orders_col_customer') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('orders_col_phone') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('orders_col_total') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('orders_col_status') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('orders_col_payment') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('orders_col_delivery') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('orders_col_date') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in data.rows %}
+                <tr data-order-open="/admin/orders/{{ row.id }}" tabindex="0" role="button" aria-label="{{ translator.trans('orders_open', {id: row.id}) }}"
+                    class="cursor-pointer border-b border-slate-100 last:border-0 hover:bg-slate-50 focus:outline-none focus:bg-blue-50">
+                    <td class="px-5 py-3 font-medium text-slate-900 whitespace-nowrap">#{{ row.id }}</td>
+                    <td class="px-5 py-3 text-slate-900 break-words">{{ row.customer }}</td>
+                    <td class="px-5 py-3 text-slate-700 whitespace-nowrap">{{ row.phone }}</td>
+                    <td class="px-5 py-3 text-right text-slate-900 whitespace-nowrap">{{ locale.formatCurrency(row.total, row.currency) }}</td>
+                    <td class="px-5 py-3 whitespace-nowrap"><span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold {{ badges[row.status] }}">{{ translator.trans('order_status_' ~ row.status) }}</span></td>
+                    <td class="px-5 py-3 text-slate-700 break-words">{{ row.payment }}</td>
+                    <td class="px-5 py-3 text-slate-700 break-words">{{ row.delivery }}</td>
+                    <td class="px-5 py-3 text-slate-500 whitespace-nowrap">{{ locale.formatDateTime(row.created_at) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if data.pages > 1 %}
+    <nav class="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 text-sm" aria-label="{{ translator.trans('pagination') }}">
+        <span class="text-slate-500">{{ translator.trans('pagination_summary', {page: data.page, pages: data.pages, total: data.total}) }}</span>
+        <span class="flex gap-2">
+            {% if data.page > 1 %}<a href="/admin/orders?page={{ data.page - 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">&larr; {{ translator.trans('previous') }}</a>{% endif %}
+            {% if data.page < data.pages %}<a href="/admin/orders?page={{ data.page + 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">{{ translator.trans('next') }} &rarr;</a>{% endif %}
+        </span>
+    </nav>
+    {% endif %}
+    {% endif %}
+</section>
+
+<dialog id="order-modal" aria-label="{{ translator.trans('admin_menu_orders') }}" class="w-full max-w-4xl max-h-[92vh] rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50"
+        data-error="{{ translator.trans('orders_load_error') }}" data-confirm-delete="{{ translator.trans('orders_delete_confirm') }}" data-none="{{ translator.trans('orders_products_none') }}">
+    <div data-order-body class="p-5"><p class="py-10 text-center text-slate-500">{{ translator.trans('orders_loading') }}</p></div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="/assets/js/phone-mask.js"></script>
+<script src="/assets/js/admin-orders.js" defer></script>
+{% endblock %}

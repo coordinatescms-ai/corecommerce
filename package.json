@@ -1,0 +1,12 @@
+{
+  "name": "corecommerce",
+  "private": true,
+  "description": "Only needed to rebuild the stylesheet after Tailwind classes were added to templates. The shop itself needs no Node.",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i resources/css/tailwind.src.css -o public/assets/css/tailwind.css --minify",
+    "watch:css": "tailwindcss -c tailwind.config.js -i resources/css/tailwind.src.css -o public/assets/css/tailwind.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

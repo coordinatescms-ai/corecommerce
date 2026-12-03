@@ -1,0 +1,16 @@
+{# Site search with autocomplete. Parameters: id (unique on the page), q (current phrase), class (extra classes of the form). Behaviour: /assets/js/site-search.js #}
+{% import '_icons.twig' as icons %}
+<form action="/search" method="get" role="search" class="site-search relative w-full {{ class|default('') }}" data-site-search data-suggest-url="/search/suggest" data-min="2">
+    <label for="{{ id }}" class="sr-only">{{ translator.trans('search_label') }}</label>
+    <div class="relative">
+        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-gray-400">{{ icons.icon('search', 'h-5 w-5') }}</span>
+        <input id="{{ id }}" type="search" name="q" value="{{ q|default('') }}" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+               placeholder="{{ translator.trans('search_placeholder') }}"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="{{ id }}-panel" aria-haspopup="listbox"
+               class="site-search-input block h-11 w-full rounded-lg border border-gray-300 bg-white pl-11 pr-20 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 [&::-webkit-search-cancel-button]:hidden">
+        <button type="button" data-search-clear hidden class="absolute inset-y-0 right-11 flex w-9 items-center justify-center text-gray-400 hover:text-gray-700 focus:outline-none focus-visible:text-gray-900" aria-label="{{ translator.trans('search_clear') }}">{{ icons.icon('close', 'h-4 w-4') }}</button>
+        <button type="submit" class="absolute inset-y-1 right-1 flex w-9 items-center justify-center rounded-md bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1" aria-label="{{ translator.trans('search') }}">{{ icons.icon('search', 'h-4 w-4') }}</button>
+    </div>
+    <div id="{{ id }}-panel" data-search-panel hidden class="absolute left-0 right-0 top-full z-50 mt-2 max-h-[70vh] overflow-y-auto rounded-xl border border-gray-200 bg-white text-left shadow-xl sm:min-w-[22rem]"></div>
+    <p class="sr-only" role="status" aria-live="polite" data-search-status></p>
+</form>

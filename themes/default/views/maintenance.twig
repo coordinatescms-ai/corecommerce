@@ -1,0 +1,16 @@
+{% extends 'layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans(mode == 'development' ? 'development_title' : 'maintenance_title') }} - {{ store.name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto text-center py-16 sm:py-24">
+    {% if store.logoUrl %}<img src="{{ store.logoUrl }}" alt="{{ store.name }}" class="mx-auto mb-8 h-12 w-auto max-w-[14rem] object-contain">{% endif %}
+    <span class="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600">{{ icons.icon('settings', 'w-7 h-7') }}</span>
+    <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">{{ translator.trans(mode == 'development' ? 'development_title' : 'maintenance_title') }}</h1>
+    <p class="text-gray-600 whitespace-pre-line">{% if mode == 'development' %}{{ translator.trans('development_text') }}{% else %}{{ store.maintenanceMessage ?: translator.trans('maintenance_text') }}{% endif %}</p>
+</div>
+{% endblock %}

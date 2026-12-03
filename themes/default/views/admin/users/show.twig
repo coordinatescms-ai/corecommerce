@@ -1,0 +1,207 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+{% import '_price.twig' as m %}
+
+{% block title %}{{ translator.trans('users_crm_title', {id: target.id}) }}{% endblock %}
+
+{% block content %}
+{% set e = errors %}
+{% set card = 'bg-white rounded-lg border border-slate-200 shadow-sm p-5' %}
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 break-words">{{ translator.trans('users_crm_title', {id: target.id}) }}</h1>
+    <a href="/admin/users" class="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">&larr; {{ translator.trans('back_to_list') }}</a>
+</div>
+
+{% if e._form is defined %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans(e._form) }}</div>
+{% endif %}
+{% if e is not empty and e._form is not defined %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+    <section class="{{ card }}" aria-labelledby="u-info">
+        <h2 id="u-info" class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('users_card_info') }}</h2>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_full_name') }}</dt><dd class="text-slate-900 break-words">{{ target.name }}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('email') }}</dt><dd class="text-slate-900 break-all">{{ target.email }}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_col_phone') }}</dt><dd class="text-slate-900">{{ target.phone != '' ? target.phone : '—' }}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_col_registered') }}</dt><dd class="text-slate-900">{{ locale.formatDateTime(target.created_at) }}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_address_main') }}</dt><dd class="text-slate-900 break-words whitespace-pre-line">{{ target.address != '' ? target.address : '—' }}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_address_more') }}</dt><dd class="text-slate-500">{{ translator.trans('admin_coming_soon') }}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_group') }}</dt><dd class="text-slate-900">{{ translator.trans('users_group_regular') }}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_col_role') }}</dt>
+            <dd><span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold {{ target.role == 'admin' ? 'bg-violet-100 text-violet-800' : 'bg-slate-100 text-slate-700' }}">{{ translator.trans('role_' ~ target.role) }}</span>
+                {% if target.blocked %}<span class="ml-1 inline-block rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">{{ translator.trans('users_blocked_badge') }}</span>{% endif %}</dd>
+        </dl>
+    </section>
+
+    <section class="{{ card }}" aria-labelledby="u-stats">
+        <h2 id="u-stats" class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('users_card_stats') }}</h2>
+        <dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_stat_orders') }}</dt><dd class="text-right text-slate-900">{{ stats.count }}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_stat_ltv') }}</dt>
+            <dd class="text-right text-slate-900">{% if stats.money is empty %}{{ m.money(0) }}{% else %}{% for x in stats.money %}<div>{{ m.money(x.ltv, x.currency) }}</div>{% endfor %}{% endif %}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_stat_average') }}</dt>
+            <dd class="text-right text-slate-900">{% if stats.money is empty %}{{ m.money(0) }}{% else %}{% for x in stats.money %}<div>{{ m.money(x.average, x.currency) }}</div>{% endfor %}{% endif %}</dd>
+            <dt class="font-semibold text-slate-600">{{ translator.trans('users_stat_last') }}</dt><dd class="text-right text-slate-900">{{ stats.last ? locale.formatDateTime(stats.last) : '—' }}</dd>
+        </dl>
+    </section>
+
+    <section class="{{ card }}" aria-labelledby="u-orders">
+        <h2 id="u-orders" class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('users_card_orders') }}</h2>
+        <h3 class="mb-2 text-sm font-semibold text-slate-700">{{ translator.trans('users_order_history') }}</h3>
+        {% if orders is empty %}
+        <p class="mb-4 text-sm text-slate-500">{{ translator.trans('users_orders_none') }}</p>
+        {% else %}
+        <ul class="mb-4 space-y-1 text-sm">
+            {% for o in orders %}
+            <li class="flex flex-wrap items-center justify-between gap-x-2">
+                <a href="/admin/orders?q={{ o.id }}" class="font-medium text-blue-700 hover:underline">#{{ o.id }}</a>
+                <span class="text-slate-500">{{ locale.formatDateTime(o.created_at) }}</span>
+                <span class="inline-block rounded-full px-2 py-0.5 text-xs font-semibold {{ badges[o.status] }}">{{ translator.trans('order_status_' ~ o.status) }}</span>
+                <span class="text-slate-900">{{ m.money(o.total, o.currency) }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+
+        <h3 class="mb-2 text-sm font-semibold text-slate-700">{{ translator.trans('users_cart_live') }}</h3>
+        <div data-user-cart data-url="/admin/users/{{ target.id }}/cart" data-interval="15" data-empty="{{ translator.trans('users_cart_empty') }}" data-error="{{ translator.trans('users_cart_error') }}" data-total-label="{{ translator.trans('total') }}">
+            {% if cart.lines is empty %}
+            <p class="text-sm text-slate-500" data-cart-body>{{ translator.trans('users_cart_empty') }}</p>
+            {% else %}
+            <ul class="space-y-1 text-sm" data-cart-body>
+                {% for l in cart.lines %}
+                <li class="break-words">{{ l.name }}{% if l.options %} <span class="text-slate-500">({{ l.options|join(', ') }})</span>{% endif %} &times;{{ l.quantity }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            <p class="mt-2 text-xs text-slate-400" data-cart-note>{{ translator.trans('users_cart_autorefresh', {sec: 15}) }}</p>
+        </div>
+
+        <h3 class="mt-4 mb-1 text-sm font-semibold text-slate-700">{{ translator.trans('users_wishlist') }}</h3>
+        {% if wishlist.items is empty %}
+        <p class="text-sm text-slate-500">{{ translator.trans('users_wishlist_empty') }}</p>
+        {% else %}
+        <ul class="space-y-1 text-sm">
+            {% for w in wishlist.items %}
+            <li class="break-words"><a href="/products/{{ w.slug|url_encode }}" target="_blank" rel="noopener" class="text-violet-700 hover:underline">{{ w.name }}</a></li>
+            {% endfor %}
+        </ul>
+        {% if wishlist.total > wishlist.items|length %}<p class="mt-1 text-xs text-slate-500">{{ translator.trans('users_wishlist_more', {count: wishlist.total - wishlist.items|length}) }}</p>{% endif %}
+        {% endif %}
+    </section>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+    <section class="{{ card }}" aria-labelledby="u-actions">
+        <h2 id="u-actions" class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('users_card_actions') }}</h2>
+        <p class="mb-3"><a href="#user-edit" class="text-sm font-medium text-violet-700 hover:underline">{{ translator.trans('edit') }}</a></p>
+        <a href="/admin/orders?new=1&user={{ target.id }}" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('users_create_order') }}</a>
+
+        <div class="mt-6 flex items-center justify-between gap-2">
+            <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('users_activity') }}</h3>
+            {% if activity is not empty %}
+            <form method="POST" action="/admin/users/{{ target.id }}/clear-log" data-confirm="{{ translator.trans('users_activity_clear_confirm') }}">
+                {{ csrf.field()|raw }}
+                <button type="submit" class="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-100">{{ icons.icon('trash', 'w-3.5 h-3.5') }}{{ translator.trans('users_activity_clear') }}</button>
+            </form>
+            {% endif %}
+        </div>
+        {% if activity is empty %}
+        <p class="mt-2 text-sm text-slate-500">{{ translator.trans('users_activity_empty') }}</p>
+        {% else %}
+        <ul class="mt-2 max-h-72 space-y-1 overflow-y-auto text-sm">
+            {% for a in activity %}
+            <li class="break-words"><span class="text-slate-500">{{ locale.formatDateTime(a.created_at) }}</span> — {{ translator.trans(a.message, a.params|merge({from: a.params.from is defined ? translator.trans('role_' ~ a.params.from) : '', to: a.params.to is defined ? translator.trans('role_' ~ a.params.to) : ''})) }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
+
+    <section class="{{ card }}" aria-labelledby="u-status">
+        <h2 id="u-status" class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('users_card_security') }}</h2>
+        <form method="POST" action="/admin/users/{{ target.id }}/status">
+            {{ csrf.field()|raw }}
+            <label class="mb-3 flex items-start gap-2 text-sm text-slate-700{{ is_self ? ' opacity-60' : '' }}">
+                <input type="checkbox" name="blocked" value="1" class="mt-0.5 h-4 w-4 rounded border-slate-300"{{ target.blocked ? ' checked' : '' }}{{ is_self ? ' disabled' : '' }}>
+                <span>{{ translator.trans('users_block') }}{% if is_self %}<span class="block text-xs text-slate-500">{{ translator.trans('error_user_block_self') }}</span>{% endif %}</span>
+            </label>
+            <label class="mb-4 flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="marketing" value="1" class="mt-0.5 h-4 w-4 rounded border-slate-300"{{ target.marketing ? ' checked' : '' }}>
+                <span>{{ translator.trans('users_marketing') }}</span>
+            </label>
+            <button type="submit" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('save') }}</button>
+        </form>
+    </section>
+
+    <section class="{{ card }}" aria-labelledby="u-email">
+        <h2 id="u-email" class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('email') }}</h2>
+        {% if mail is not null %}
+        <div class="mb-3 rounded-md border p-3 text-sm {{ mail.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-700' }}" role="{{ mail.ok ? 'status' : 'alert' }}">{{ translator.trans(mail.message, mail.params) }}</div>
+        {% endif %}
+        <form method="POST" action="/admin/users/{{ target.id }}/email">
+            {{ csrf.field()|raw }}
+            <label for="u-mail-subject" class="sr-only">{{ translator.trans('users_mail_subject') }}</label>
+            <input id="u-mail-subject" name="subject" type="text" required maxlength="150" value="{{ mail.keep.subject|default('') }}" placeholder="{{ translator.trans('users_mail_subject') }}" class="mb-3 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <label for="u-mail-body" class="sr-only">{{ translator.trans('users_mail_body') }}</label>
+            <textarea id="u-mail-body" name="body" rows="4" required maxlength="5000" placeholder="{{ translator.trans('users_mail_body') }}" class="mb-3 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">{{ mail.keep.body|default('') }}</textarea>
+            <button type="submit" class="rounded-md border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200">{{ translator.trans('users_mail_send') }}</button>
+        </form>
+    </section>
+</div>
+
+<section id="user-edit" class="{{ card }} max-w-3xl" aria-labelledby="u-edit">
+    <h2 id="u-edit" class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('users_edit_title') }}</h2>
+    <form method="POST" action="/admin/users/{{ target.id }}" novalidate data-user-form data-original-role="{{ target.role }}"
+          data-msg-reason="{{ translator.trans('error_user_reason_required', {min: limits.reason_min}) }}">
+        {{ csrf.field()|raw }}
+
+        {{ f.input('u-name', 'name', translator.trans('users_full_name'), v.name, e.name is defined ? translator.trans(e.name, params.name|default({})) : '',
+            {required: true, maxlength: limits.name_max, autocomplete: 'off'}) }}
+
+        {{ f.input('u-email-field', 'email', translator.trans('email'), v.email, e.email is defined ? translator.trans(e.email) : '',
+            {type: 'email', required: true, maxlength: limits.email, autocomplete: 'off', inputmode: 'email'}) }}
+
+        {{ f.input('u-phone', 'phone', translator.trans('users_col_phone'), v.phone, e.phone is defined ? translator.trans(e.phone) : '',
+            {type: 'tel', maxlength: limits.phone, autocomplete: 'off', inputmode: 'tel', placeholder: phone_placeholder}) }}
+
+        {{ f.textarea('u-address', 'address', translator.trans('users_address_main'), v.address, e.address is defined ? translator.trans(e.address, params.address|default({})) : '',
+            {rows: 2, maxlength: limits.address}) }}
+
+        {% set role_options = [] %}
+        {% for r in roles %}{% set role_options = role_options|merge([{value: r, label: translator.trans('role_' ~ r)}]) %}{% endfor %}
+        {{ f.select('u-role', 'role', translator.trans('users_role'), v.role, role_options, e.role is defined ? translator.trans(e.role) : '', null, is_self ? {disabled: true} : {}) }}
+        {% if is_self %}<input type="hidden" name="role" value="{{ target.role }}">{% endif %}
+
+        <div data-reason-wrap{{ v.role == target.role and e.reason is not defined ? ' class="hidden"' : '' }}>
+            {{ f.input('u-reason', 'reason', translator.trans('users_reason'), v.reason, e.reason is defined ? translator.trans(e.reason, params.reason|default({})) : '',
+                {maxlength: limits.reason, autocomplete: 'off', placeholder: translator.trans('users_reason_placeholder')}, translator.trans('users_reason_hint')) }}
+        </div>
+
+        {{ f.input('u-password', 'password', translator.trans('users_new_password'), '', e.password is defined ? translator.trans(e.password, params.password|default({})) : '',
+            {type: 'password', maxlength: 72, autocomplete: 'new-password'}, translator.trans('password_hint', {min: limits.password_min})) }}
+
+        <div class="flex flex-wrap gap-2">
+            <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+            <a href="/admin/users" class="rounded-md border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+        </div>
+    </form>
+
+    {% if not is_self %}
+    <form method="POST" action="/admin/users/{{ target.id }}/delete" class="mt-6 border-t border-slate-200 pt-4" data-confirm="{{ translator.trans('users_delete_confirm', {email: target.email}) }}">
+        {{ csrf.field()|raw }}
+        <button type="submit" class="inline-flex items-center gap-2 rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">{{ icons.icon('trash', 'w-4 h-4') }}{{ translator.trans('users_delete') }}</button>
+    </form>
+    {% endif %}
+</section>
+
+{{ slot('admin_user_after') }}
+{% endblock %}
+
+{% block scripts %}
+<script src="/assets/js/admin-user.js" defer></script>
+{% endblock %}

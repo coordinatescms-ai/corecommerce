@@ -1,0 +1,91 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% set btn_primary = 'inline-flex items-center rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+{% set btn_secondary = 'inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+<div class="space-y-6 max-w-5xl">
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="payment-methods">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200">
+            <h2 id="payment-methods" class="flex items-center gap-3 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('coins', 'w-5 h-5') }}</span>{{ translator.trans('payment_methods') }}
+            </h2>
+            <a href="/admin/settings/payment/methods/create" class="{{ btn_primary }} gap-2">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('payment_add_method') }}</a>
+        </div>
+        {% if methods is empty %}
+        <p class="px-5 py-10 text-center text-slate-500">{{ translator.trans('payment_no_methods') }}</p>
+        {% else %}
+        <ul class="divide-y divide-slate-100">
+            {% for method in methods %}
+            <li class="flex flex-col sm:flex-row sm:items-center gap-3 p-4 sm:px-5">
+                <span class="w-10 shrink-0 text-sm text-slate-400" title="{{ translator.trans('payment_method_sort') }}">#{{ method.sort_order }}</span>
+                <div class="min-w-0 flex-1">
+                    <p class="font-medium text-slate-900 truncate">{{ method.name }}</p>
+                    <p class="text-xs text-slate-500">
+                        {{ gateway_names[method.gateway]|default(method.gateway) }}
+                        {% if not method.gateway_available %}<span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">{{ translator.trans('payment_gateway_unavailable') }}</span>{% endif %}
+                    </p>
+                    {% if method.description %}<p class="mt-1 text-sm text-slate-600">{{ method.description }}</p>{% endif %}
+                </div>
+                <span class="inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-medium {{ method.is_enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600' }}">{{ translator.trans(method.is_enabled ? 'delivery_status_on' : 'delivery_status_off') }}</span>
+                <div class="flex gap-2">
+                    <a href="/admin/settings/payment/methods/{{ method.id }}/edit" class="{{ btn_secondary }}">{{ translator.trans('edit') }}</a>
+                    <form method="POST" action="/admin/settings/payment/methods/{{ method.id }}/delete" data-confirm="{{ translator.trans('confirm_delete_payment_method', {name: method.name}) }}">
+                        {{ csrf.field()|raw }}
+                        <button type="submit" class="rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                    </form>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
+
+    {# Settings every online gateway declares (keys, test mode) #}
+    {% for code, form in gateway_forms %}
+    {% set errs = gateway_errors[code]|default({}) %}
+    <form method="POST" action="/admin/settings/payment/gateways/{{ code }}" id="gateway-{{ code }}" novalidate>
+        {{ csrf.field()|raw }}
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="gateway-title-{{ code }}">
+            <h2 id="gateway-title-{{ code }}" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('settings', 'w-5 h-5') }}</span>{{ translator.trans('payment_gateway_settings', {name: gateway_names[code]}) }}
+            </h2>
+            <div class="p-5">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {% for row in form.fields %}
+                    {% set field = row.field %}
+                    {% set hint = field.hintKey ? translator.trans(field.hintKey) : '' %}
+                    {% set err = errs[field.key] is defined ? translator.trans(errs[field.key]) : '' %}
+                    {% if field.type == 'checkbox' %}
+                    <div class="mb-5 md:col-span-2">
+                        <input type="hidden" name="{{ field.key }}" value="0">
+                        <label class="inline-flex items-start gap-2 text-sm text-slate-700">
+                            <input type="checkbox" name="{{ field.key }}" value="1" class="mt-0.5 rounded border-slate-300"{% if row.value == '1' %} checked{% endif %}>
+                            <span>{{ translator.trans(field.labelKey) }}{% if hint %}<span class="block text-xs text-slate-500">{{ hint }}</span>{% endif %}</span>
+                        </label>
+                    </div>
+                    {% elseif field.type == 'select' %}
+                    {% set opts = [] %}
+                    {% for value, labelKey in field.options %}{% set opts = opts|merge([{value: value, label: translator.trans(labelKey)}]) %}{% endfor %}
+                    {{ f.select(code ~ '-' ~ field.key, field.key, translator.trans(field.labelKey), row.value, opts, err, hint) }}
+                    {% else %}
+                    {% if field.type == 'password' and row.has_secret %}{% set hint = translator.trans('delivery_secret_saved') ~ ' ' ~ hint %}{% endif %}
+                    {{ f.input(code ~ '-' ~ field.key, field.key, translator.trans(field.labelKey), row.value, err,
+                        {type: field.type, maxlength: field.maxLength, autocomplete: 'off'}|merge(field.required and not row.has_secret ? {required: true} : {}), hint) }}
+                    {% endif %}
+                    {% endfor %}
+                </div>
+                <button type="submit" class="{{ btn_primary }}">{{ translator.trans('save') }}</button>
+            </div>
+        </section>
+    </form>
+    {% endfor %}
+</div>
+{% endblock %}

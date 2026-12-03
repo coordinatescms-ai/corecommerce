@@ -1,0 +1,15 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ translator.trans('payment_redirect_title') }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl rounded-lg bg-white p-8 text-center shadow-md" role="status">
+    <h1 class="mb-3 text-2xl font-bold text-gray-900">{{ translator.trans('payment_redirect_title') }}</h1>
+    <p class="mb-6 text-gray-700">{{ translator.trans('payment_redirect_text') }}</p>
+    <form method="{{ action.method }}" action="{{ action.url }}" id="payment-redirect-form">
+        {% for name, value in action.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+        <button type="submit" class="rounded-md bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700">{{ translator.trans('payment_redirect_button') }}</button>
+    </form>
+</div>
+<script nonce="{{ csp_nonce() }}">document.getElementById('payment-redirect-form').submit();</script>
+{% endblock %}

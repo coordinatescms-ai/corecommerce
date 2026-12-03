@@ -1,0 +1,110 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans('admin_menu_products') }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_products') }}</h1>
+    <div class="flex flex-wrap items-center gap-3">
+        <button type="button" data-pb-open class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ translator.trans('price_bulk_button') }}</button>
+        <a href="/admin/brands" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('brands') }}</a>
+        <a href="/admin/products/create" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+            {{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('admin_new_product') }}
+        </a>
+    </div>
+</div>
+
+<form method="GET" action="/admin/products" class="mb-4 flex flex-col sm:flex-row gap-2 sm:max-w-xl" role="search">
+    <label for="q" class="sr-only">{{ translator.trans('product_search') }}</label>
+    <input id="q" name="q" type="search" value="{{ search }}" maxlength="100" placeholder="{{ translator.trans('product_search') }}"
+           class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <button type="submit" class="rounded-md border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('search') }}</button>
+</form>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm">
+    {% if rows is empty %}
+    <div class="px-5 py-12 text-center">
+        <p class="text-slate-500 mb-4">{{ translator.trans(search != '' ? 'no_products_found' : 'no_products') }}</p>
+        {% if search == '' %}
+        <a href="/admin/products/create" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('admin_new_product') }}</a>
+        {% endif %}
+    </div>
+    {% else %}
+    <div class="relative overflow-x-auto">
+        <table class="w-full min-w-[760px] text-sm">
+            <thead>
+                <tr class="text-left text-slate-600 border-b border-slate-200">
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('col_name') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('product_brand') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('product_category') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('product_price') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('product_stock') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right"><span class="sr-only">{{ translator.trans('col_actions') }}</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                    <td class="px-5 py-3">
+                        <div class="flex items-center gap-3">
+                            {% if thumbs[row.id] is defined %}
+                            <img src="{{ thumbs[row.id] }}" alt="" width="40" height="40" loading="lazy" class="w-10 h-10 rounded object-cover border border-slate-200 shrink-0">
+                            {% else %}
+                            <span class="w-10 h-10 rounded bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">{{ icons.icon('image', 'w-5 h-5') }}</span>
+                            {% endif %}
+                            <div class="min-w-0">
+                                <a href="/admin/products/{{ row.id }}/edit" class="font-medium text-slate-900 hover:text-blue-600 break-words">{{ row.name }}</a>
+                                {% if row.sku %}<div class="text-xs text-slate-500 break-all">{{ row.sku }}</div>{% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-5 py-3 text-slate-600">{{ row.brand_name ?: '—' }}</td>
+                    <td class="px-5 py-3 text-slate-600">{{ row.category_name ?: '—' }}</td>
+                    <td class="px-5 py-3 text-right whitespace-nowrap">
+                        <span class="text-slate-900">{{ row.price|number_format(2, '.', ' ') }}</span>
+                        {% if row.old_price is not null and row.old_price > row.price %}
+                        <span class="block text-xs text-slate-400 line-through">{{ row.old_price|number_format(2, '.', ' ') }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-5 py-3 text-right text-slate-700">{{ row.stock }}</td>
+                    <td class="px-5 py-3">
+                        <div class="flex items-center justify-end gap-2">
+                            <a href="/admin/products/{{ row.id }}/edit" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">{{ translator.trans('edit') }}</a>
+                            <form method="POST" action="/admin/products/{{ row.id }}/delete" data-confirm="{{ translator.trans('confirm_delete_product', {name: row.name}) }}">
+                                {{ csrf.field()|raw }}
+                                <button type="submit" class="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if pages > 1 %}
+    <nav class="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 text-sm" aria-label="{{ translator.trans('pagination') }}">
+        <span class="text-slate-500">{{ translator.trans('pagination_summary', {page: page, pages: pages, total: total}) }}</span>
+        <span class="flex gap-2">
+            {% set query = search != '' ? '&q=' ~ search|url_encode : '' %}
+            {% if page > 1 %}<a href="/admin/products?page={{ page - 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">&larr; {{ translator.trans('previous') }}</a>{% endif %}
+            {% if page < pages %}<a href="/admin/products?page={{ page + 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">{{ translator.trans('next') }} &rarr;</a>{% endif %}
+        </span>
+    </nav>
+    {% endif %}
+    {% endif %}
+</section>
+
+{% include 'admin/products/_price_bulk.twig' %}
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    form.addEventListener('submit', function (event) {
+        if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+    });
+});
+</script>
+{% endblock %}

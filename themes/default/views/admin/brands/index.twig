@@ -1,0 +1,75 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ translator.trans('brands') }}{% endblock %}
+
+{% block content %}
+{% set pn = {min: rules.name_min, max: rules.name_max} %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('brands') }}</h1>
+    <a href="/admin/products" class="text-sm text-slate-600 hover:text-slate-900">&larr; {{ translator.trans('admin_menu_products') }}</a>
+</div>
+<p class="mb-6 text-sm text-slate-600 max-w-2xl">{{ translator.trans('brands_hint') }}</p>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm mb-6" aria-labelledby="new-brand">
+    <h2 id="new-brand" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('brand_new') }}</h2>
+    <form method="POST" action="/admin/brands" class="p-5 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-start" novalidate>
+        {{ csrf.field()|raw }}
+        {% set failed = failure is not null and failure.target == 'new' %}
+        <div>
+            <label for="new-name" class="sr-only">{{ translator.trans('brand_name') }}</label>
+            <input id="new-name" name="name" type="text" maxlength="{{ rules.name_max }}" required autocomplete="off" placeholder="{{ translator.trans('brand_name') }}"
+                   value="{{ failed ? failure.values.name : '' }}" aria-invalid="{{ failed ? 'true' : 'false' }}"
+                   class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ failed ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+            {% if failed %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(failure.message, pn) }}</p>{% endif %}
+        </div>
+        <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('add') }}</button>
+    </form>
+</section>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm">
+    {% if rows is empty %}
+    <p class="px-5 py-10 text-center text-slate-500">{{ translator.trans('no_brands') }}</p>
+    {% else %}
+    <ul class="divide-y divide-slate-100">
+        {% for row in rows %}
+        {% set brand = row.brand %}
+        {% set failed = failure is not null and failure.target == brand.id|e %}
+        <li class="p-4 sm:px-5">
+            <div class="flex flex-col sm:flex-row sm:items-start gap-3">
+                <form method="POST" action="/admin/brands/{{ brand.id }}" class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-start flex-1 min-w-0" novalidate>
+                    {{ csrf.field()|raw }}
+                    <div>
+                        <label for="name-{{ brand.id }}" class="sr-only">{{ translator.trans('brand_name') }}</label>
+                        <input id="name-{{ brand.id }}" name="name" type="text" maxlength="{{ rules.name_max }}" required autocomplete="off"
+                               value="{{ failed ? failure.values.name : brand.name }}" aria-invalid="{{ failed ? 'true' : 'false' }}"
+                               class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ failed ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                        {% if failed %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(failure.message, pn) }}</p>{% endif %}
+                        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('brand_products_count', {count: row.products}) }}</p>
+                    </div>
+                    <button type="submit" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">{{ translator.trans('save') }}</button>
+                </form>
+                {% if row.products > 0 %}
+                <span class="rounded-md border border-slate-200 px-4 py-2 text-sm font-medium text-slate-300 cursor-not-allowed text-center" aria-disabled="true" title="{{ translator.trans('error_brand_has_products') }}">{{ translator.trans('delete') }}</span>
+                {% else %}
+                <form method="POST" action="/admin/brands/{{ brand.id }}/delete" data-confirm="{{ translator.trans('confirm_delete_brand', {name: brand.name}) }}">
+                    {{ csrf.field()|raw }}
+                    <button type="submit" class="w-full rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                </form>
+                {% endif %}
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    form.addEventListener('submit', function (event) {
+        if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="{{ locale.getLocale() }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ seo is defined ? seo.title : store.name }}{% endblock %}</title>
+    {% if canonical is defined and canonical %}<link rel="canonical" href="{{ store.absoluteUrl(canonical) }}">{% endif %}
+    {% if robots is defined and robots %}<meta name="robots" content="{{ robots }}">{% endif %}
+    <link rel="search" type="application/opensearchdescription+xml" title="{{ store.name }}" href="/opensearch.xml">
+    {% if seo is defined and seo.description %}<meta name="description" content="{{ seo.description }}">{% endif %}
+    {% include '_favicons.twig' %}
+    {% block og %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ store.name }}">
+    <meta property="og:title" content="{{ seo is defined ? seo.title : store.name }}">
+    {% set og_description = seo is defined and seo.description ? seo.description : store.slogan %}
+    {% if og_description %}<meta property="og:description" content="{{ og_description }}">{% endif %}
+    {% if store.ogImageUrl %}<meta property="og:image" content="{{ store.absoluteUrl(store.ogImageUrl) }}">
+    <meta name="twitter:card" content="summary_large_image">{% endif %}
+    {% endblock %}
+    {{ csrf.meta()|raw }}
+    <link rel="stylesheet" href="{{ asset_url('/assets/css/tailwind.css') }}">
+    <style nonce="{{ csp_nonce() }}">
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        :root { --theme-primary: {{ theme_settings.primary_color|default('#2563eb') }}; --theme-page-background: {{ theme_settings.page_background|default('#f9fafb') }}; }
+        body { font-family: {% if theme_settings.font_family|default('inter') == 'serif' %}Georgia, serif{% elseif theme_settings.font_family|default('inter') == 'system' %}system-ui, sans-serif{% else %}'Inter', sans-serif{% endif %}; background-color: var(--theme-page-background); }
+        .bg-gray-50 { background-color: var(--theme-page-background) !important; }
+        .bg-blue-600 { background-color: var(--theme-primary) !important; }
+        .text-blue-600 { color: var(--theme-primary) !important; }
+        .hover\:bg-blue-700:hover { background-color: var(--theme-primary) !important; filter: brightness(.9); }
+        .wishlist-heart[aria-pressed="true"] { color: #dc2626; border-color: #fecaca; }
+        .wishlist-heart[aria-pressed="true"] svg { fill: currentColor; }
+        .compare-btn[aria-pressed="true"] { color: #2563eb; border-color: #bfdbfe; background-color: #eff6ff; }
+        .store-content { max-width: {{ theme_settings.content_width|default(1280) }}px; }
+    </style>
+    {% block head %}{% endblock %}
+    {{ slot('head') }}
+</head>
+<body class="bg-gray-50">
+    {{ slot('page_top') }}
+    {% if store_notice %}<div class="bg-amber-400 px-4 py-2 text-center text-sm font-medium text-slate-900" role="status">{{ translator.trans('store_notice_' ~ store_notice) }}</div>{% endif %}
+    {% block header %}
+    {% import '_icons.twig' as icons %}
+    <header class="bg-white shadow-sm">
+        <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" aria-label="{{ translator.trans('main_navigation') }}">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 pt-4">
+                <a href="/" class="flex items-center min-w-0">
+                    {% if store.logoUrl %}<img src="{{ store.logoUrl }}" alt="{{ store.name }}" class="h-14 sm:h-16 w-auto max-w-[12rem] sm:max-w-[18rem] object-contain">{% else %}<span class="text-xl font-bold text-gray-900 truncate">{{ store.name }}</span>{% endif %}
+                </a>
+                {% set header_search = theme_settings.show_header_search is not defined or theme_settings.show_header_search %}
+                {% set header_phone = store.contacts.phone and (theme_settings.show_header_phone is not defined or theme_settings.show_header_phone) %}
+                {% if header_search or header_phone %}
+                <div class="order-last w-full pb-4">
+                    <div class="mx-auto flex w-full max-w-2xl items-center gap-4">
+                        {% if header_search %}<div class="min-w-0 flex-1">{% include '_search_form.twig' with {id: 'header-search', q: search_q|default('')} only %}</div>{% endif %}
+                        {% if header_phone %}
+                        <a href="tel:{{ store.contacts.phone_href }}" class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold text-gray-700 hover:text-blue-600{{ header_search ? '' : ' ml-auto' }}" aria-label="{{ translator.trans('header_store_phone') }}">{{ icons.icon('phone', 'h-5 w-5') }}<span class="hidden sm:inline">{{ store.contacts.phone }}</span></a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+                <div class="flex items-center gap-1 shrink-0">
+                    <div class="hidden lg:flex items-center gap-1">
+                        {% include '_nav_links.twig' with {mobile: false} %}
+                    </div>
+                    {% if i18n.canChoose %}{% include '_lang_menu.twig' with {choices: i18n.choices} %}{% endif %}
+                    <a href="/wishlist" class="lg:hidden relative p-2 rounded-md text-gray-700 hover:bg-gray-50" aria-label="{{ translator.trans('wishlist_nav') }}">{{ icons.icon('heart', 'w-6 h-6') }}{% include '_wishlist_badge.twig' with {extra: 'absolute -top-0.5 -right-0.5'} %}</a>
+                    <a href="/compare" class="lg:hidden relative p-2 rounded-md text-gray-700 hover:bg-gray-50" aria-label="{{ translator.trans('compare_nav') }}">{{ icons.icon('compare', 'w-6 h-6') }}{% include '_compare_badge.twig' with {extra: 'absolute -top-0.5 -right-0.5'} %}</a>
+                    <a href="/cart" class="lg:hidden relative p-2 rounded-md text-gray-700 hover:bg-gray-50" aria-label="{{ translator.trans('cart') }}">{{ icons.icon('cart', 'w-6 h-6') }}{% include '_cart_badge.twig' with {extra: 'absolute -top-0.5 -right-0.5'} %}</a>
+                    <button type="button" id="mobile-menu-button" class="lg:hidden p-2 rounded-md text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            aria-controls="mobile-menu" aria-expanded="false" aria-label="{{ translator.trans('menu_open') }}"
+                            data-label-open="{{ translator.trans('menu_open') }}" data-label-close="{{ translator.trans('menu_close') }}">
+                        <span data-icon-open>{{ icons.icon('menu', 'w-6 h-6') }}</span>
+                        <span data-icon-close class="hidden">{{ icons.icon('close', 'w-6 h-6') }}</span>
+                    </button>
+                </div>
+            </div>
+            <div id="mobile-menu" class="hidden lg:hidden border-t border-gray-100 py-2">
+                {% include '_nav_links.twig' with {mobile: true} %}
+            </div>
+        </nav>
+    </header>
+    {% endblock %}
+
+    <main class="store-content mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {% for message in flash.pull() %}
+        <div class="mb-6 rounded-md border p-3 text-sm {% if message.type == 'success' %}bg-green-50 border-green-200 text-green-800{% else %}bg-red-50 border-red-200 text-red-700{% endif %}" role="status">
+            {{ translator.trans(message.message) }}
+        </div>
+        {% endfor %}
+        {{ slot('content_top') }}
+        {% block content %}{% endblock %}
+        {{ slot('content_bottom') }}
+    </main>
+
+    {{ slot('footer_top') }}
+
+    {% block footer %}
+    {% if theme_settings.show_footer is not defined or theme_settings.show_footer %}
+    <footer class="bg-gray-800 text-white mt-12">
+        <div class="store-content mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div>
+                    <h3 class="text-lg font-semibold mb-4">{{ store.name }}</h3>
+                    <p class="text-gray-400 text-sm">{{ store.slogan ?: translator.trans('footer_tagline') }}</p>
+                    {% set contacts = store.contacts %}
+                    {% if contacts.has_any %}
+                    <ul class="mt-4 space-y-2 text-sm text-gray-400">
+                        {% if contacts.phone %}<li><a href="tel:{{ contacts.phone_href }}" class="hover:text-white">{{ contacts.phone }}</a></li>{% endif %}
+                        {% if contacts.email %}<li><a href="mailto:{{ contacts.email }}" class="hover:text-white">{{ contacts.email }}</a></li>{% endif %}
+                        {% if contacts.address %}<li class="whitespace-pre-line">{{ contacts.address }}</li>{% endif %}
+                        {% if contacts.hours %}<li class="whitespace-pre-line">{{ contacts.hours }}</li>{% endif %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% for group in content_groups %}
+                <div>
+                    <h4 class="text-sm font-semibold mb-4">{{ group.name }}</h4>
+                    <ul class="space-y-2 text-sm text-gray-400">
+                        {% for page in group.pages %}<li><a href="/pages/{{ page.slug|url_encode }}" class="hover:text-white">{{ page.title }}</a></li>{% endfor %}
+                    </ul>
+                </div>
+                {% endfor %}
+            </div>
+            {% set subscribe_form = slot('footer') %}
+            {% set has_form = subscribe_form|trim != '' %}
+            {% if has_form or store.contacts.socials %}
+            <div class="mt-8 flex flex-col items-center gap-6{{ has_form and store.contacts.socials ? ' md:flex-row md:justify-between' : '' }}">
+                {% if has_form %}{{ subscribe_form|raw }}{% endif %}
+                {% if store.contacts.socials %}
+                {% import '_social_icons.twig' as social %}
+                <ul class="flex flex-wrap items-center justify-center gap-3" aria-label="{{ translator.trans('contacts_socials') }}">
+                    {% for name, url in store.contacts.socials %}
+                    <li>
+                        <a href="{{ url }}" target="_blank" rel="noopener noreferrer me" aria-label="{{ translator.trans('contacts_social_' ~ name) }}" title="{{ translator.trans('contacts_social_' ~ name) }}"
+                           class="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-white">{{ social.icon(name) }}</a>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+            {% endif %}
+            <div class="border-t border-gray-700 mt-8 pt-8 text-center text-sm text-gray-400">
+                <p>{% if store.copyright %}{{ store.copyright }}{% else %}&copy; {{ "now"|date("Y") }} {{ store.name }}. {{ translator.trans('all_rights_reserved') }}{% endif %}</p>
+            </div>
+        </div>
+    </footer>
+    {% endif %}
+    {% endblock %}
+
+    <div id="toast-root" class="fixed z-50 bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 sm:w-96 flex flex-col gap-2 pointer-events-none" role="status" aria-live="polite"
+         data-error-text="{{ translator.trans('cart_error') }}" data-cart-link="{{ translator.trans('cart_go') }}" data-close-label="{{ translator.trans('close') }}" data-wishlist-link="{{ translator.trans('wishlist_go') }}" data-compare-link="{{ translator.trans('compare_go') }}"></div>
+    <script nonce="{{ csp_nonce() }}">
+    // Add to cart without reloading: forms marked data-cart-add are sent by fetch, the header counter and a toast are updated.
+    (function () {
+        var root = document.getElementById('toast-root');
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        var ICONS = {
+            ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0 text-green-600" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>',
+            error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0 text-red-600" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/></svg>'
+        };
+        function toast(message, kind, withLink, linkHref, linkText) {
+            if (!root) return;
+            var box = document.createElement('div');
+            box.className = 'pointer-events-auto flex items-start gap-3 rounded-lg border bg-white p-3 text-sm shadow-lg ' + (kind === 'ok' ? 'border-green-200' : 'border-red-200');
+            box.innerHTML = ICONS[kind];
+            var text = document.createElement('div');
+            text.className = 'min-w-0 flex-1 text-gray-800 break-words';
+            text.textContent = message;
+            if (withLink) {
+                var a = document.createElement('a');
+                a.href = linkHref || '/cart'; a.textContent = linkText || root.dataset.cartLink;
+                a.className = 'block mt-1 font-medium text-blue-600 hover:underline';
+                text.appendChild(a);
+            }
+            box.appendChild(text);
+            var close = document.createElement('button');
+            close.type = 'button'; close.textContent = '\u00d7'; close.setAttribute('aria-label', root.dataset.closeLabel || '');
+            close.className = 'text-gray-400 hover:text-gray-700 text-lg leading-none px-1';
+            close.addEventListener('click', function () { box.remove(); });
+            box.appendChild(close);
+            root.appendChild(box);
+            while (root.children.length > 3) root.firstChild.remove();
+            setTimeout(function () { box.remove(); }, 5000);
+        }
+        function setCount(n) {
+            document.querySelectorAll('[data-cart-count]').forEach(function (el) {
+                el.textContent = n > 99 ? '99+' : String(n);
+                el.classList.toggle('hidden', n < 1);
+                el.classList.toggle('inline-flex', n > 0);
+                el.classList.remove('animate-bounce');
+                void el.offsetWidth;
+                if (n > 0) { el.classList.add('animate-bounce'); setTimeout(function () { el.classList.remove('animate-bounce'); }, 1200); }
+            });
+        }
+        function setWishlistCount(n) {
+            document.querySelectorAll('[data-wishlist-count]').forEach(function (el) {
+                el.textContent = n > 99 ? '99+' : String(n);
+                el.classList.toggle('hidden', n < 1);
+                el.classList.toggle('inline-flex', n > 0);
+            });
+        }
+        function setHeart(id, on) {
+            document.querySelectorAll('[data-wishlist-toggle="' + id + '"]').forEach(function (b) {
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+                var label = on ? b.dataset.labelRemove : b.dataset.labelAdd;
+                b.setAttribute('aria-label', label); b.setAttribute('title', label);
+            });
+        }
+        document.addEventListener('click', function (event) {
+            var button = event.target.closest ? event.target.closest('[data-wishlist-toggle]') : null;
+            if (!button || !window.fetch) return;
+            event.preventDefault();
+            if (button.dataset.busy === '1') return;
+            button.dataset.busy = '1';
+            var id = button.dataset.wishlistToggle;
+            var wasOn = button.getAttribute('aria-pressed') === 'true';
+            fetch('/wishlist/' + (wasOn ? 'remove' : 'add') + '/' + encodeURIComponent(id), {
+                method: 'POST', credentials: 'same-origin',
+                headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'X-CSRF-Token': meta ? meta.content : ''}
+            }).then(function (response) {
+                return response.json().then(function (data) { return {data: data}; });
+            }).then(function (result) {
+                var data = result.data;
+                if (!data.ok) { toast(data.message, 'error', false); return; }
+                setWishlistCount(data.count);
+                setHeart(id, !wasOn);
+                toast(data.message, 'ok', !wasOn, '/wishlist', root.dataset.wishlistLink);
+                var page = document.querySelector('[data-wishlist-page]');
+                if (wasOn && page) {
+                    var card = button.closest('[data-product-card]');
+                    if (card) card.remove();
+                    if (!page.querySelector('[data-product-card]')) {
+                        var empty = page.querySelector('[data-wishlist-empty]');
+                        if (empty) empty.classList.remove('hidden');
+                    }
+                }
+            }).catch(function () {
+                toast(root ? root.dataset.errorText : '', 'error', false);
+            }).then(function () { button.dataset.busy = '0'; });
+        });
+        function setCompareCount(n) {
+            document.querySelectorAll('[data-compare-count]').forEach(function (el) {
+                el.textContent = String(n);
+                el.classList.toggle('hidden', n < 1);
+                el.classList.toggle('inline-flex', n > 0);
+            });
+        }
+        function setCompare(id, on) {
+            document.querySelectorAll('[data-compare-toggle="' + id + '"]').forEach(function (b) {
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+                var label = on ? b.dataset.labelRemove : b.dataset.labelAdd;
+                b.setAttribute('aria-label', label); b.setAttribute('title', label);
+            });
+        }
+        function sendCompare(id, wasOn, replace) {
+            var body = replace ? new URLSearchParams({replace: '1'}) : null;
+            return fetch('/compare/' + (wasOn ? 'remove' : 'add') + '/' + encodeURIComponent(id), {
+                method: 'POST', credentials: 'same-origin', body: body,
+                headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'X-CSRF-Token': meta ? meta.content : ''}
+            }).then(function (response) {
+                return response.json().then(function (data) { return {status: response.status, data: data}; });
+            });
+        }
+        document.addEventListener('click', function (event) {
+            var button = event.target.closest ? event.target.closest('[data-compare-toggle]') : null;
+            if (!button || !window.fetch) return;
+            event.preventDefault();
+            if (button.dataset.busy === '1') return;
+            button.dataset.busy = '1';
+            var id = button.dataset.compareToggle;
+            var wasOn = button.getAttribute('aria-pressed') === 'true';
+            sendCompare(id, wasOn, false).then(function (result) {
+                var data = result.data;
+                if (!data.ok && data.code === 'category' && window.confirm(data.message)) {
+                    return sendCompare(id, false, true);
+                }
+                return result;
+            }).then(function (result) {
+                var data = result.data;
+                if (!data.ok) { if (data.code !== 'category') toast(data.message, 'error', false); return; }
+                setCompareCount(data.count);
+                if (data.count === 1 && !wasOn) {
+                    document.querySelectorAll('[data-compare-toggle]').forEach(function (b) { if (b.dataset.compareToggle !== id) setCompare(b.dataset.compareToggle, false); });
+                }
+                setCompare(id, !wasOn);
+                toast(data.message, 'ok', !wasOn, '/compare', root.dataset.compareLink);
+            }).catch(function () {
+                toast(root ? root.dataset.errorText : '', 'error', false);
+            }).then(function () { button.dataset.busy = '0'; });
+        });
+        document.addEventListener('submit', function (event) {
+            var form = event.target;
+            if (!form.matches || !form.matches('form[data-cart-add]') || !window.fetch) return;
+            event.preventDefault();
+            if (form.dataset.busy === '1') return;
+            form.dataset.busy = '1';
+            var buttons = form.querySelectorAll('button[type="submit"]');
+            buttons.forEach(function (b) { b.setAttribute('aria-busy', 'true'); b.classList.add('opacity-60', 'cursor-wait'); });
+            fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                credentials: 'same-origin',
+                headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'X-CSRF-Token': meta ? meta.content : ''}
+            }).then(function (response) {
+                return response.json().then(function (data) { return {status: response.status, data: data}; });
+            }).then(function (result) {
+                var data = result.data;
+                if (data.ok) {
+                    setCount(data.count);
+                    // A plugin (analytics, a pixel) listens to this: the form that was sent and the new number of items in the cart.
+                    document.dispatchEvent(new CustomEvent('cart:added', {detail: {form: form, count: data.count}}));
+                    toast(data.message, 'ok', true);
+                } else if (data.redirect) {
+                    window.location.href = data.redirect;
+                } else {
+                    toast(data.message, 'error', false);
+                }
+            }).catch(function () {
+                toast(root ? root.dataset.errorText : '', 'error', false);
+            }).then(function () {
+                form.dataset.busy = '0';
+                buttons.forEach(function (b) { b.removeAttribute('aria-busy'); b.classList.remove('opacity-60', 'cursor-wait'); });
+            });
+        });
+    })();
+    </script>
+    <script nonce="{{ csp_nonce() }}">
+    (function () {
+        var button = document.getElementById('mobile-menu-button');
+        var panel = document.getElementById('mobile-menu');
+        function setMenu(open) {
+            panel.classList.toggle('hidden', !open);
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+            button.setAttribute('aria-label', open ? button.dataset.labelClose : button.dataset.labelOpen);
+            button.querySelector('[data-icon-open]').classList.toggle('hidden', open);
+            button.querySelector('[data-icon-close]').classList.toggle('hidden', !open);
+        }
+        if (button && panel) {
+            button.addEventListener('click', function () { setMenu(panel.classList.contains('hidden')); });
+            document.addEventListener('keydown', function (event) { if (event.key === 'Escape') setMenu(false); });
+            window.matchMedia('(min-width: 1024px)').addEventListener('change', function (e) { if (e.matches) setMenu(false); });
+        }
+        var menus = document.querySelectorAll('[data-lang-menu]');
+        document.addEventListener('click', function (event) {
+            menus.forEach(function (menu) { if (!menu.contains(event.target)) menu.removeAttribute('open'); });
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') menus.forEach(function (menu) { menu.removeAttribute('open'); });
+        });
+    })();
+    </script>
+    {{ slot('page_bottom') }}
+    <script src="/assets/js/site-search.js" defer></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

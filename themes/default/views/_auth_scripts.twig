@@ -1,0 +1,96 @@
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    document.querySelectorAll('[data-toggle-password]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var input = document.getElementById(button.dataset.togglePassword);
+            var visible = input.type === 'text';
+            input.type = visible ? 'password' : 'text';
+            button.textContent = visible ? button.dataset.show : button.dataset.hide;
+        });
+    });
+
+    document.querySelectorAll('form[data-validate]').forEach(function (form) {
+        var d = form.dataset;
+        var inputs = Array.prototype.slice.call(form.querySelectorAll('input[name]:not([name=csrf_token]):not([type=checkbox])'));
+        var length = function (value) { return Array.from(value).length; };
+
+        function check(input) {
+            var value = input.value;
+
+            switch (input.name) {
+                case 'name':
+                    value = value.trim();
+                    if (value === '') return d.msgNameRequired;
+                    if (length(value) < +d.nameMin) return d.msgNameMin;
+                    return '';
+                case 'email':
+                    value = value.trim();
+                    if (value === '') return d.msgEmailRequired;
+                    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? '' : d.msgEmailInvalid;
+                case 'password':
+                    if (value === '') return d.msgPasswordRequired;
+                    if (d.validate !== 'register') return '';
+                    if (!/^[\p{L}\p{N}]+$/u.test(value)) return d.msgPasswordChars;
+                    if (length(value) < +d.passwordMin) return d.msgPasswordMin;
+                    return '';
+                case 'password_confirmation':
+                    return value === form.elements.password.value ? '' : d.msgMismatch;
+            }
+
+            return '';
+        }
+
+        function show(input, message) {
+            var box = document.getElementById(input.id + '-error');
+            box.textContent = message;
+            box.classList.toggle('hidden', !message);
+            input.setAttribute('aria-invalid', message ? 'true' : 'false');
+            input.classList.toggle('border-red-500', !!message);
+            input.classList.toggle('border-gray-300', !message);
+        }
+
+        inputs.forEach(function (input) {
+            input.addEventListener('blur', function () {
+                if (input.value !== '' || input.getAttribute('aria-invalid') === 'true') show(input, check(input));
+            });
+            input.addEventListener('input', function () {
+                if (input.getAttribute('aria-invalid') === 'true') show(input, check(input));
+            });
+        });
+
+        form.addEventListener('submit', function (event) {
+            var first = null;
+
+            // A second click or Enter while the first request is still running would send the form twice
+            // (for a one-time link the second request would show "link is invalid" right after the success).
+            if (form.getAttribute('data-submitting') === '1') {
+                event.preventDefault();
+                return;
+            }
+
+            inputs.forEach(function (input) {
+                var message = check(input);
+                show(input, message);
+                if (message && !first) first = input;
+            });
+
+            if (first) {
+                event.preventDefault();
+                first.focus();
+                return;
+            }
+
+            form.setAttribute('data-submitting', '1');
+            Array.prototype.forEach.call(form.querySelectorAll('button[type="submit"]'), function (button) {
+                button.classList.add('opacity-60', 'cursor-not-allowed');
+                button.setAttribute('aria-busy', 'true');
+            });
+        });
+
+        // Back/forward cache restores the page as it was left: let the form be used again.
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) form.removeAttribute('data-submitting');
+        });
+    });
+})();
+</script>

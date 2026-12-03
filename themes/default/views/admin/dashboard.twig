@@ -1,0 +1,135 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans('admin_menu_dashboard') }}{% endblock %}
+
+{% block content %}
+{% set stat_cards = [
+    {key: 'users',    value: totals.users,    icon: 'users',    box: 'bg-sky-100 text-sky-700'},
+    {key: 'orders',   value: totals.orders,   icon: 'orders',   box: 'bg-emerald-100 text-emerald-700'},
+    {key: 'products', value: totals.products, icon: 'products', box: 'bg-amber-100 text-amber-700'},
+    {key: 'sales',    value: currency.format(totals.sales), icon: 'analytics', box: 'bg-violet-100 text-violet-700'}
+] %}
+{% set badges = {
+    pending: 'bg-amber-100 text-amber-800', processing: 'bg-sky-100 text-sky-800', paid: 'bg-emerald-100 text-emerald-800',
+    shipped: 'bg-indigo-100 text-indigo-800', completed: 'bg-emerald-100 text-emerald-800', cancelled: 'bg-slate-200 text-slate-700',
+    awaiting_payment: 'bg-orange-100 text-orange-800', new: 'bg-amber-100 text-amber-800', confirmed: 'bg-sky-100 text-sky-800', picking: 'bg-violet-100 text-violet-800',
+    delivered: 'bg-teal-100 text-teal-800', returned: 'bg-rose-100 text-rose-800'
+} %}
+
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_dashboard') }}</h1>
+
+<section class="mb-6" aria-labelledby="sales-chart-title">
+    <h2 id="sales-chart-title" class="flex items-center gap-2 text-base text-slate-700 mb-3">
+        {{ icons.icon('analytics', 'w-4 h-4') }}{{ translator.trans('admin_sales_week') }}
+    </h2>
+    <div class="relative overflow-x-auto">
+        <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" class="w-full min-w-[520px] max-w-4xl mx-auto h-auto" role="img" aria-label="{{ translator.trans('admin_sales_week') }}">
+            {% for tick in chart.ticks %}
+            <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}" class="stroke-slate-200" stroke-width="1"/>
+            <text x="{{ chart.left - 10 }}" y="{{ tick.y + 4 }}" text-anchor="end" class="fill-slate-500" font-size="12">{{ currency.format(tick.value) }}</text>
+            {% endfor %}
+            <polyline points="{{ chart.polyline }}" fill="none" class="stroke-blue-500" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+            {% for point in chart.points %}
+            {% set day = days[loop.index0].date %}
+            <circle cx="{{ point.x }}" cy="{{ point.y }}" r="4.5" class="fill-white stroke-blue-500" stroke-width="2.5">
+                <title>{{ day.format('d.m') }}: {{ currency.format(point.value) }}</title>
+            </circle>
+            <text x="{{ point.x }}" y="{{ chart.height - 12 }}" text-anchor="middle" class="fill-slate-600" font-size="12">{{ translator.trans('weekday_short_' ~ day.format('w')) }} ({{ day.format('d.m') }})</text>
+            {% endfor %}
+        </svg>
+    </div>
+</section>
+
+<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6" aria-label="{{ translator.trans('admin_summary') }}">
+    {% for card in stat_cards %}
+    <div class="bg-white rounded-lg border border-slate-200 shadow-sm p-5 flex items-center gap-4 min-w-0">
+        <div class="w-12 h-12 rounded-lg flex items-center justify-center shrink-0 {{ card.box }}">{{ icons.icon(card.icon, 'w-6 h-6') }}</div>
+        <div class="min-w-0">
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 truncate">{{ translator.trans('admin_menu_' ~ card.key) }}</p>
+            <p class="text-2xl font-bold text-slate-900 truncate">{{ card.value }}</p>
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm mb-6" aria-labelledby="orders-title">
+    <h2 id="orders-title" class="flex items-center gap-2 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+        {{ icons.icon('history', 'w-5 h-5') }}{{ translator.trans('admin_menu_orders') }}
+    </h2>
+    <div class="relative overflow-x-auto">
+        <table class="w-full min-w-[640px] text-sm">
+            <thead>
+                <tr class="text-left text-slate-600 border-b border-slate-200">
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('col_id') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('col_client') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('col_date') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('col_amount') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('status') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                {% set status_key = 'order_status_' ~ order.status %}
+                {% set status_label = translator.trans(status_key) %}
+                <tr class="border-b border-slate-100 last:border-0">
+                    <td class="px-5 py-3 text-slate-900 font-medium">#{{ order.id }}</td>
+                    <td class="px-5 py-3">{{ order.client is not null ? order.client : translator.trans('admin_guest') }}</td>
+                    <td class="px-5 py-3 whitespace-nowrap">{{ locale.formatDateTime(order.created_at) }}</td>
+                    <td class="px-5 py-3 whitespace-nowrap">{{ currency.format(order.total, order.currency) }}</td>
+                    <td class="px-5 py-3"><span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium {{ badges[order.status] ?? 'bg-slate-100 text-slate-700' }}">{{ status_label == status_key ? order.status : status_label }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="px-5 py-8 text-center text-slate-400">{{ translator.trans('admin_nothing_found') }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm mb-6" aria-labelledby="quick-title">
+    <h2 id="quick-title" class="flex items-center gap-2 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+        {{ icons.icon('rocket', 'w-5 h-5') }}{{ translator.trans('admin_quick_actions') }}
+    </h2>
+    <div class="flex flex-wrap gap-3 p-5">
+        {% for action in [{icon: 'plus', key: 'admin_new_product', href: '/admin/products/create'}, {icon: 'folder-plus', key: 'admin_new_category', href: '/admin/categories/create'}, {icon: 'settings', key: 'admin_menu_settings', href: '/admin/settings'}, {icon: 'plugins', key: 'admin_plugin_management', href: '/admin/plugins'}] %}
+        <a href="{{ action.href }}" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+            {{ icons.icon(action.icon, 'w-4 h-4') }}{{ translator.trans(action.key) }}
+        </a>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm mb-6" aria-labelledby="system-summary-title">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200">
+        <h2 id="system-summary-title" class="flex items-center gap-2 text-lg font-semibold text-slate-900">
+            {{ icons.icon('system', 'w-5 h-5') }}{{ translator.trans('admin_menu_system') }}
+        </h2>
+        <a href="/admin/system" class="text-sm text-blue-700 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-500 rounded">{{ translator.trans('dashboard_system_more') }}</a>
+    </div>
+    <dl class="grid grid-cols-1 gap-x-8 gap-y-3 p-5 text-sm sm:grid-cols-3">
+        <div class="min-w-0">
+            <dt class="text-slate-500">{{ translator.trans('dashboard_system_php') }}</dt>
+            <dd class="mt-0.5 font-medium text-slate-900">{{ system.php_version }}</dd>
+        </div>
+        <div class="min-w-0">
+            <dt class="text-slate-500">{{ translator.trans('dashboard_system_server') }}</dt>
+            <dd class="mt-0.5 break-words font-medium text-slate-900">{{ system.server }}</dd>
+        </div>
+        <div class="min-w-0">
+            <dt class="text-slate-500">{{ translator.trans('dashboard_system_store_mode') }}</dt>
+            <dd class="mt-0.5">
+                <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium {{ {release: 'bg-emerald-100 text-emerald-800', development: 'bg-sky-100 text-sky-800', maintenance: 'bg-amber-100 text-amber-800'}[system.store_mode] }}">{{ translator.trans('store_mode_' ~ system.store_mode) }}</span>
+            </dd>
+        </div>
+    </dl>
+</section>
+
+<form method="POST" action="/admin/cache/clear" class="mb-2">
+    {{ csrf.field()|raw }}
+    <button type="submit" class="inline-flex items-center gap-2 rounded-md bg-amber-400 px-4 py-2 text-sm font-medium text-slate-900 hover:bg-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2">
+        {{ icons.icon('broom', 'w-4 h-4') }}{{ translator.trans('cache_clear') }}
+    </button>
+    <p class="mt-2 text-xs text-slate-500">{{ translator.trans('cache_clear_hint') }}</p>
+</form>
+{% endblock %}

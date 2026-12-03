@@ -1,0 +1,45 @@
+# --- Secrets and local configuration: never commit ---
+/.env
+/.env.*
+!/.env.example
+*.pem
+*.key
+*private*key*
+/update-signing*
+
+# --- Dependencies (the release archive contains vendor/; a clone runs `composer install`) ---
+/vendor/
+/node_modules/
+
+# --- Runtime data ---
+# Nothing from storage/ is committed except the folder placeholders and the files that protect the folders.
+/storage/**
+!/storage/**/
+!/storage/**/.gitkeep
+!/storage/**/.htaccess
+!/storage/**/index.html
+
+# Everything in public/uploads is committed: product, category, banner, logo, content and other images.
+# Nothing is ignored here on purpose.
+
+# --- Build and tool output ---
+/dist/
+/build/
+/.php-cs-fixer.cache
+/.phpunit.result.cache
+/composer.phar
+
+# --- Editors and operating systems ---
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Leftovers ---
+*.log
+*.bak
+*.orig
+*.tmp

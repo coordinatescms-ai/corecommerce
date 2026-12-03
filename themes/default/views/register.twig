@@ -1,0 +1,62 @@
+{% extends 'layout.twig' %}
+{% import '_form_macros.twig' as ui %}
+
+{% block title %}{{ translator.trans('register') }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+{% set toggle = {show: translator.trans('show_password'), hide: translator.trans('hide_password')} %}
+<div class="max-w-md mx-auto">
+    <div class="bg-white rounded-lg shadow-md p-8">
+        <h1 class="text-2xl font-bold text-gray-900 mb-1 text-center">{{ translator.trans('register') }}</h1>
+        <p class="text-sm text-gray-500 mb-6 text-center">{{ translator.trans('register_subtitle') }}</p>
+
+        {% if errors._form is defined %}
+        <div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans(errors._form) }}</div>
+        {% endif %}
+
+        <form method="POST" action="/register" novalidate data-validate="register"
+              data-name-min="{{ rules.name_min }}" data-password-min="{{ rules.password_min }}"
+              data-msg-name-required="{{ translator.trans('error_name_required') }}"
+              data-msg-name-min="{{ translator.trans('error_name_short', {min: rules.name_min}) }}"
+              data-msg-email-required="{{ translator.trans('error_email_required') }}"
+              data-msg-email-invalid="{{ translator.trans('error_email_invalid') }}"
+              data-msg-password-required="{{ translator.trans('error_password_required') }}"
+              data-msg-password-chars="{{ translator.trans('error_password_chars') }}"
+              data-msg-password-min="{{ translator.trans('error_password_short', {min: rules.password_min}) }}"
+              data-msg-mismatch="{{ translator.trans('error_password_mismatch') }}">
+            {{ csrf.field()|raw }}
+
+            {{ ui.field('name', 'name', 'text', translator.trans('name'), old.name,
+                errors.name is defined ? translator.trans(errors.name, {min: rules.name_min}) : '',
+                {required: true, minlength: rules.name_min, maxlength: rules.name_max, autocomplete: 'name', autofocus: true}) }}
+
+            {{ ui.field('email', 'email', 'email', translator.trans('email'), old.email,
+                errors.email is defined ? translator.trans(errors.email) : '',
+                {required: true, maxlength: rules.email_max, autocomplete: 'email', inputmode: 'email'}) }}
+
+            {{ ui.field('password', 'password', 'password', translator.trans('password'), '',
+                errors.password is defined ? translator.trans(errors.password, {min: rules.password_min}) : '',
+                {required: true, minlength: rules.password_min, autocomplete: 'new-password'},
+                translator.trans('password_hint', {min: rules.password_min}), toggle) }}
+
+            {{ ui.field('password_confirmation', 'password_confirmation', 'password', translator.trans('password_confirmation'), '',
+                errors.password_confirmation is defined ? translator.trans(errors.password_confirmation) : '',
+                {required: true, autocomplete: 'new-password'}, null, toggle) }}
+
+            {{ slot('register_consent') }}
+
+            <button type="submit" class="w-full mt-2 bg-blue-600 text-white px-6 py-3 rounded-md font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                {{ translator.trans('register') }}
+            </button>
+        </form>
+
+        {% include '_social_buttons.twig' %}
+
+        <p class="mt-6 text-center text-sm text-gray-600">
+            {{ translator.trans('have_account') }} <a href="/login" class="text-blue-600 hover:text-blue-800 font-medium">{{ translator.trans('login') }}</a>
+        </p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}{% include '_auth_scripts.twig' %}{% endblock %}

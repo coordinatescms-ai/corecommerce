@@ -1,0 +1,22 @@
+{# Centered category cards. cards: [{name, url, image}]. single_row: always ONE row (no wrapping): 3 cards on phones, 4 on tablets, 6 on wide screens #}
+{% set single = single_row|default(false) %}
+<ul class="flex justify-center {{ single ? 'flex-nowrap gap-2 sm:gap-4 lg:gap-6' : 'flex-wrap gap-4 sm:gap-6' }}">
+    {% for card in cards %}
+    {% if single %}
+    <li class="{{ loop.index > 4 ? 'hidden lg:flex' : (loop.index > 3 ? 'hidden sm:flex' : 'flex') }} min-w-0 flex-1 basis-0 max-w-[12rem]">
+    {% else %}
+    <li class="flex w-[calc(50%-0.5rem)] sm:w-44 lg:w-48">
+    {% endif %}
+        <a href="{{ card.url }}" class="group flex w-full flex-col items-center rounded-lg border border-gray-200 bg-white {{ single ? 'p-2 sm:p-4' : 'p-4' }} transition hover:border-blue-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <span class="flex aspect-square w-full items-center justify-center overflow-hidden">
+                {% if card.image %}
+                <img src="/uploads/{{ card.image }}" alt="" loading="lazy" class="max-h-full max-w-full object-contain transition-transform group-hover:scale-105">
+                {% else %}
+                <svg class="h-16 w-16 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+                {% endif %}
+            </span>
+            <span class="mt-3 text-center {{ single ? 'text-xs sm:text-sm' : 'text-sm' }} font-semibold uppercase tracking-wide text-gray-900 break-words">{{ card.name }}</span>
+        </a>
+    </li>
+    {% endfor %}
+</ul>

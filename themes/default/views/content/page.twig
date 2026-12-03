@@ -1,0 +1,23 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ seo.title }}{% endblock %}
+
+{% block content %}
+<article class="mx-auto max-w-4xl rounded-lg border border-gray-200 bg-white p-6 shadow-sm sm:p-10">
+    <h1 class="mb-8 text-3xl font-bold text-gray-900 sm:text-4xl">{{ page.title }}</h1>
+    <div class="content-page-body text-gray-700">{{ safe_content|insert_slot('content_inline')|raw }}</div>
+</article>
+{% endblock %}
+
+{% block head %}
+<style nonce="{{ csp_nonce() }}">
+.content-page-body h2 { margin:1.75rem 0 .75rem; font-size:1.5rem; line-height:1.35; font-weight:700; color:#111827; }
+.content-page-body h3 { margin:1.5rem 0 .5rem; font-size:1.25rem; line-height:1.4; font-weight:600; color:#111827; }
+.content-page-body p { margin:.9rem 0; line-height:1.75; }
+.content-page-body ul { margin:1rem 0; list-style:disc; padding-left:1.5rem; }
+.content-page-body ol { margin:1rem 0; list-style:decimal; padding-left:1.5rem; }
+.content-page-body a { color:#2563eb; text-decoration:underline; }
+.content-page-body img { max-width:100%; height:auto; border-radius:.5rem; }
+.content-page-body blockquote { margin:1rem 0; border-left:4px solid #cbd5e1; padding-left:1rem; color:#475569; }
+</style>
+{% endblock %}

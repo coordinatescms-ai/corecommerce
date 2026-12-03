@@ -1,0 +1,73 @@
+{# Banner list of the home page rotator. banners: id, status, enabled, sort, link, starts, ends, desktop, mobile #}
+<div class="mt-6 border-t border-slate-200 pt-5" id="banner-list">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('banners_list_title') }} <span class="ml-1 text-sm font-normal text-slate-500">{{ banners|length }} / {{ banners_max }}</span></h3>
+        {% if banners|length < banners_max %}
+        <a href="/admin/settings/appearance/banners/create" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('banner_add') }}</a>
+        {% endif %}
+    </div>
+    <p class="mb-3 text-xs text-slate-500">{{ translator.trans('banners_list_hint', {count: banners_shown}) }}</p>
+
+    {% if banners is empty %}
+    <p class="rounded-md border border-dashed border-slate-300 p-4 text-slate-500">{{ translator.trans('banners_empty') }}</p>
+    {% else %}
+    <form method="POST" action="/admin/settings/appearance/banner-order" data-banner-form data-confirm="{{ translator.trans('banner_delete_confirm') }}">
+        {{ csrf.field()|raw }}
+        <ul class="space-y-2" data-banner-rows>
+            {% for b in banners %}
+            <li class="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50 p-3" draggable="true" data-banner-row>
+                <span class="cursor-grab select-none text-slate-400" title="{{ translator.trans('banner_drag') }}" aria-hidden="true">⋮⋮</span>
+                <img src="{{ b.desktop }}" alt="" class="h-12 w-32 shrink-0 rounded border border-slate-200 object-cover bg-white" loading="lazy">
+                {% if b.mobile %}<img src="{{ b.mobile }}" alt="" class="h-12 w-12 shrink-0 rounded border border-slate-200 object-cover bg-white" loading="lazy">{% endif %}
+                <div class="min-w-0 flex-1 text-xs text-slate-600">
+                    <span class="inline-block rounded-full px-2 py-0.5 font-semibold
+                        {% if b.status == 'active' %}bg-green-100 text-green-800{% elseif b.status == 'scheduled' %}bg-blue-100 text-blue-800{% elseif b.status == 'expired' %}bg-amber-100 text-amber-900{% else %}bg-slate-200 text-slate-700{% endif %}">{{ translator.trans('banner_status_' ~ b.status) }}</span>
+                    <span class="ml-2">{% if b.starts or b.ends %}{{ b.starts ? b.starts|slice(0, 16) : '…' }} — {{ b.ends ? b.ends|slice(0, 16) : '…' }}{% else %}{{ translator.trans('banner_no_period') }}{% endif %}</span>
+                    {% if b.link %}<div class="mt-1 truncate text-slate-500">{{ b.link }}</div>{% endif %}
+                </div>
+                <label class="text-xs text-slate-600">{{ translator.trans('banner_priority') }}
+                    <input type="number" name="order[{{ b.id }}]" value="{{ b.sort }}" min="0" max="9999" data-banner-order class="ml-1 w-20 rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </label>
+                <button type="submit" formaction="/admin/settings/appearance/banners/{{ b.id }}/toggle" role="switch" aria-checked="{{ b.enabled ? 'true' : 'false' }}"
+                        class="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <span class="inline-block h-2.5 w-2.5 rounded-full {{ b.enabled ? 'bg-green-500' : 'bg-slate-400' }}" aria-hidden="true"></span>
+                    {{ translator.trans(b.enabled ? 'banner_on' : 'banner_off') }}
+                </button>
+                <a href="/admin/settings/appearance/banners/{{ b.id }}/edit" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ translator.trans('edit') }}</a>
+                <button type="submit" formaction="/admin/settings/appearance/banners/{{ b.id }}/delete" data-banner-delete class="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500">{{ translator.trans('delete') }}</button>
+            </li>
+            {% endfor %}
+        </ul>
+        <button type="submit" class="mt-3 rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2">{{ translator.trans('banner_save_order') }}</button>
+    </form>
+    <script nonce="{{ csp_nonce() }}">
+    (function () {
+        var form = document.querySelector('[data-banner-form]');
+        if (!form) return;
+        var list = form.querySelector('[data-banner-rows]');
+        var dragged = null;
+        function renumber() {
+            list.querySelectorAll('[data-banner-order]').forEach(function (input, i) { input.value = (i + 1) * 10; });
+        }
+        list.addEventListener('dragstart', function (e) {
+            dragged = e.target.closest('[data-banner-row]');
+            if (dragged && e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); }
+        });
+        list.addEventListener('dragover', function (e) {
+            if (!dragged) return;
+            e.preventDefault();
+            var over = e.target.closest('[data-banner-row]');
+            if (!over || over === dragged) return;
+            var rect = over.getBoundingClientRect();
+            list.insertBefore(dragged, e.clientY < rect.top + rect.height / 2 ? over : over.nextSibling);
+        });
+        list.addEventListener('drop', function (e) { e.preventDefault(); });
+        list.addEventListener('dragend', function () { if (dragged) { renumber(); } dragged = null; });
+        form.addEventListener('click', function (e) {
+            var del = e.target.closest('[data-banner-delete]');
+            if (del && !window.confirm(form.dataset.confirm)) { e.preventDefault(); }
+        });
+    })();
+    </script>
+    {% endif %}
+</div>

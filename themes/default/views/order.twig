@@ -1,0 +1,66 @@
+{% extends 'layout.twig' %}
+{% import '_price.twig' as m %}
+
+{% block title %}{{ translator.trans('order_number', {number: order.id}) }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-8">
+    <h1 class="text-3xl font-bold text-gray-900">{{ translator.trans('order_number', {number: order.id}) }}</h1>
+    <a href="/orders" class="text-sm text-gray-600 hover:text-gray-900">&larr; {{ translator.trans('my_orders') }}</a>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <div class="lg:col-span-2 bg-white rounded-lg shadow-md p-6">
+        <div class="flex flex-wrap items-center gap-3 mb-4 text-sm text-gray-600">
+            <span class="px-2 py-1 rounded-full font-medium {% if order.status in ['completed', 'delivered'] %}bg-green-100 text-green-800{% elseif order.status in ['new', 'awaiting_payment', 'confirmed', 'picking', 'shipped'] %}bg-yellow-100 text-yellow-800{% else %}bg-gray-100 text-gray-800{% endif %}">{{ translator.trans('order_status_' ~ order.status) }}</span>
+            <span>{{ translator.trans('created_at') }}: {{ locale.formatDateTime(order.created_at) }}</span>
+        </div>
+
+        <div class="relative overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead><tr class="text-left text-gray-600 border-b">
+                    <th scope="col" class="py-2 pr-3 font-semibold">{{ translator.trans('orders_products') }}</th>
+                    <th scope="col" class="py-2 px-3 font-semibold text-right">{{ translator.trans('quantity') }}</th>
+                    <th scope="col" class="py-2 pl-3 font-semibold text-right">{{ translator.trans('total') }}</th>
+                </tr></thead>
+                <tbody>
+                {% for item in order.items %}
+                    <tr class="border-b last:border-0">
+                        <td class="py-2 pr-3 break-words">{{ item.name }}{% if item.options %}<span class="block text-xs text-gray-500">{% for k, val in item.options %}{{ val }}{{ not loop.last ? ', ' : '' }}{% endfor %}</span>{% endif %}</td>
+                        <td class="py-2 px-3 text-right whitespace-nowrap">{{ item.quantity }} &times; {{ m.money(item.price, order.currency) }}</td>
+                        <td class="py-2 pl-3 text-right whitespace-nowrap">{{ m.money(item.line_total, order.currency) }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <dl class="mt-4 ml-auto max-w-xs space-y-1 text-sm">
+            <div class="flex justify-between gap-3"><dt class="text-gray-600">{{ translator.trans('orders_subtotal') }}</dt><dd>{{ m.money(order.subtotal, order.currency) }}</dd></div>
+            {% for row in order.lines %}
+            <div class="flex justify-between gap-3"><dt class="text-gray-600">{{ row.label }}{% if row.included %} <span class="text-xs text-gray-400">({{ translator.trans('checkout_tax_included_short') }})</span>{% endif %}</dt><dd class="{{ row.type == 'discount' ? 'text-green-700' : '' }}">{{ m.money(row.cents / 100, order.currency) }}</dd></div>
+            {% endfor %}
+            {% if order.delivery_cost != '0.00' %}<div class="flex justify-between gap-3"><dt class="text-gray-600">{{ translator.trans('orders_delivery_cost') }}</dt><dd>{{ m.money(order.delivery_cost, order.currency) }}</dd></div>{% endif %}
+            <div class="flex justify-between gap-3 border-t pt-1 font-semibold text-gray-900"><dt>{{ translator.trans('total') }}</dt><dd>{{ m.money(order.total, order.currency) }}</dd></div>
+        </dl>
+    </div>
+
+    <dl class="bg-white rounded-lg shadow-md p-6 self-start text-sm space-y-3">
+        <h2 class="text-lg font-semibold text-gray-900">{{ translator.trans('profile_order_details') }}</h2>
+        {% if order.delivery_method %}<div><dt class="text-gray-500">{{ translator.trans('orders_col_delivery') }}</dt><dd class="text-gray-900 break-words">{{ order.delivery_method }}</dd></div>{% endif %}
+        {% if order.payment_method %}<div><dt class="text-gray-500">{{ translator.trans('orders_col_payment') }}</dt><dd class="text-gray-900 break-words">{{ order.payment_method }}</dd></div>{% endif %}
+        {% if order.customer_name or order.customer_phone %}<div><dt class="text-gray-500">{{ translator.trans('orders_recipient') }}</dt><dd class="text-gray-900 break-words">{{ order.customer_name }} {{ order.customer_phone }}</dd></div>{% endif %}
+        {% if order.address %}<div><dt class="text-gray-500">{{ translator.trans('users_address_main') }}</dt><dd class="text-gray-900 break-words whitespace-pre-line">{{ order.address }}</dd></div>{% endif %}
+        {% for t in order.tracking %}<div><dt class="text-gray-500">{{ translator.trans('orders_tracking') }}</dt><dd class="text-gray-900 break-all">{{ t.tracking_number }}</dd></div>{% endfor %}
+        {% if order.comment %}<div><dt class="text-gray-500">{{ translator.trans('checkout_comment') }}</dt><dd class="text-gray-900 break-words whitespace-pre-line">{{ order.comment }}</dd></div>{% endif %}
+        {% if can_pay %}
+        <div class="pt-2">
+            <form method="POST" action="/payment/pay/{{ order.id }}">
+                {{ csrf.field()|raw }}
+                <button type="submit" class="w-full rounded-md bg-blue-600 px-4 py-2.5 font-medium text-white hover:bg-blue-700">{{ translator.trans('payment_pay_now') }}</button>
+            </form>
+        </div>
+        {% endif %}
+    </dl>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+# Uploaded files are pictures and videos: they are never run as code, whatever their name.
+<FilesMatch "(?i)\.(php[0-9]?|phtml|pht|phar|phps|cgi|pl|py|sh)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

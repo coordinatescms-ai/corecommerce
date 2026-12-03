@@ -1,0 +1,142 @@
+{% extends 'layout.twig' %}
+{% import '_price.twig' as m %}
+
+{% block title %}{{ translator.trans('compare_title') }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+{% set cards = table.cards %}
+<div class="mb-6 flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0">
+        <h1 class="text-3xl font-bold text-gray-900">{{ translator.trans('compare_title') }}</h1>
+        {% if category %}<p class="mt-1 text-sm text-gray-600">{{ translator.trans('compare_category') }}: <a href="{{ category_url }}" class="text-blue-600 hover:underline">{{ category.name }}</a></p>{% endif %}
+    </div>
+    <a href="/categories" class="text-sm text-gray-600 hover:text-gray-900">{{ translator.trans('compare_continue') }} &rarr;</a>
+</div>
+
+{% if notice %}<p class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ notice }}</p>{% endif %}
+
+{% if cards is empty %}
+<div class="rounded-lg bg-white p-8 text-center shadow-md">
+    <p class="mb-4 text-gray-600">{{ translator.trans('compare_empty') }}</p>
+    <a href="/categories" class="inline-block rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('compare_continue') }}</a>
+</div>
+{% else %}
+<div data-compare-page data-count="{{ cards|length }}">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex rounded-md border border-gray-300 bg-white p-0.5" role="group" aria-label="{{ translator.trans('compare_mode') }}">
+            <button type="button" data-compare-mode="all" aria-pressed="true" class="rounded px-3 py-1.5 text-sm font-medium text-gray-700 aria-pressed:bg-blue-600 aria-pressed:text-white">{{ translator.trans('compare_mode_all') }}</button>
+            <button type="button" data-compare-mode="diff" aria-pressed="false" class="rounded px-3 py-1.5 text-sm font-medium text-gray-700 aria-pressed:bg-blue-600 aria-pressed:text-white">{{ translator.trans('compare_mode_diff') }}</button>
+        </div>
+        <form method="POST" action="/compare/clear">
+            {{ csrf.field()|raw }}
+            <button type="submit" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ translator.trans('compare_clear') }}</button>
+        </form>
+    </div>
+
+    {% if cards|length < 2 %}<p class="mb-4 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">{{ translator.trans('compare_need_more') }}</p>{% endif %}
+
+    <div class="overflow-x-auto rounded-lg bg-white shadow-md">
+        <table class="w-full border-collapse text-sm" data-compare-table>
+            <thead>
+                <tr class="align-top">
+                    <th scope="col" class="sticky left-0 z-20 w-28 min-w-[7rem] bg-white p-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 sm:w-44 sm:min-w-[11rem]"><span class="sr-only">{{ translator.trans('compare_title') }}</span></th>
+                    {% for card in cards %}
+                    <th scope="col" class="min-w-[10rem] border-l border-gray-100 p-3 text-left font-normal sm:min-w-[12rem]">
+                        <div class="flex items-start justify-between gap-2">
+                            <a href="/products/{{ card.slug|url_encode }}" class="block h-28 w-28 shrink-0 overflow-hidden rounded bg-gray-100">
+                                {% if card.image %}<img src="{{ card.image }}" alt="{{ card.name }}" loading="lazy" class="h-full w-full object-cover">{% endif %}
+                            </a>
+                            <form method="POST" action="/compare/remove/{{ card.id }}">
+                                {{ csrf.field()|raw }}
+                                <button type="submit" class="flex h-8 w-8 items-center justify-center rounded-full text-lg leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="{{ translator.trans('compare_remove_named', {name: card.name}) }}" title="{{ translator.trans('compare_remove') }}">&times;</button>
+                            </form>
+                        </div>
+                        <a href="/products/{{ card.slug|url_encode }}" class="mt-2 block break-words font-semibold text-gray-900 hover:text-blue-600">{{ card.name }}</a>
+                        <p class="mt-1">
+                            {% if card.from %}<span class="block text-xs text-gray-500">{{ translator.trans('price_from') }}</span>{% endif %}
+                            <span class="text-base font-bold {{ card.old_price ? 'text-red-600' : 'text-gray-900' }}">{{ m.money(card.price) }}</span>
+                            {% if card.old_price %}<span class="ml-1 text-xs text-gray-500 line-through">{{ m.money(card.old_price) }}</span>{% endif %}
+                        </p>
+                        <div class="mt-2">
+                            {% if not card.in_stock %}
+                            <span class="text-sm text-red-700">{{ translator.trans('out_of_stock') }}</span>
+                            {% elseif card.has_options %}
+                            <a href="/products/{{ card.slug|url_encode }}" class="inline-block rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('choose_options') }}</a>
+                            {% else %}
+                            <form method="POST" action="/cart/add/{{ card.id }}" data-cart-add>
+                                {{ csrf.field()|raw }}
+                                <button type="submit" class="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('add_to_cart') }}</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% set last_group = '__none__' %}
+                {% for row in table.rows %}
+                {% if row.kind == 'attr' and (row.group ?? '') != last_group %}
+                {% set last_group = row.group ?? '' %}
+                {% if row.group %}
+                <tr data-compare-group><th scope="colgroup" colspan="{{ cards|length + 1 }}" class="sticky left-0 border-l-4 border-blue-600 bg-blue-50 px-3 py-2 text-left text-sm font-bold uppercase tracking-wide text-blue-800">{{ row.group }}</th></tr>
+                {% endif %}
+                {% endif %}
+                <tr data-compare-row data-differs="{{ row.differs ? '1' : '0' }}" class="border-t border-gray-100{{ row.differs ? ' bg-amber-100' : '' }}">
+                    <th scope="row" class="sticky left-0 z-10 p-3 {{ row.kind == 'attr' ? 'pl-6' : '' }} text-left font-medium break-words {{ row.differs ? 'border-l-4 border-amber-500 bg-amber-100 text-gray-900' : 'bg-white text-gray-600' }}">
+                        {% if row.kind == 'brand' %}{{ translator.trans('product_brand') }}{% elseif row.kind == 'stock' %}{{ translator.trans('compare_row_stock') }}{% else %}{{ row.name }}{% endif %}
+                    </th>
+                    {% for value in row.values %}
+                    <td class="border-l border-gray-100 p-3 text-gray-900 break-words{{ row.differs ? ' font-semibold' : '' }}">
+                        {% if value is null %}<span class="text-gray-400" aria-label="{{ translator.trans('compare_no_value_label') }}">{{ translator.trans('compare_no_value') }}</span>
+                        {% elseif row.kind == 'stock' %}{{ translator.trans(value == '1' ? 'in_stock' : 'out_of_stock') }}
+                        {% elseif row.boolean %}{{ translator.trans(value == '1' ? 'yes' : 'no') }}
+                        {% else %}{{ value }}{% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="mt-3 hidden rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800" data-compare-nodiff>{{ translator.trans('compare_no_diff') }}</p>
+    <p class="mt-3 text-xs text-gray-500"><span class="mr-1 inline-block h-3 w-3 rounded-sm border border-amber-500 bg-amber-100 align-middle"></span>{{ translator.trans('compare_legend') }}</p>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var page = document.querySelector('[data-compare-page]');
+    if (!page) return;
+    var buttons = page.querySelectorAll('[data-compare-mode]');
+    var rows = page.querySelectorAll('[data-compare-row]');
+    var groups = page.querySelectorAll('[data-compare-group]');
+    var none = page.querySelector('[data-compare-nodiff]');
+    var count = parseInt(page.dataset.count, 10) || 0;
+    function apply(mode) {
+        var diffOnly = mode === 'diff';
+        var shown = 0;
+        rows.forEach(function (row) {
+            var hide = diffOnly && row.dataset.differs === '0';
+            row.classList.toggle('hidden', hide);
+            if (!hide) shown++;
+        });
+        groups.forEach(function (group) {
+            var next = group.nextElementSibling, any = false;
+            while (next && !next.hasAttribute('data-compare-group')) {
+                if (next.hasAttribute('data-compare-row') && !next.classList.contains('hidden')) { any = true; break; }
+                next = next.nextElementSibling;
+            }
+            group.classList.toggle('hidden', !any);
+        });
+        buttons.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.compareMode === mode ? 'true' : 'false'); });
+        if (none) none.classList.toggle('hidden', !(diffOnly && shown === 0 && count > 1));
+        try { localStorage.setItem('compare_mode', mode); } catch (e) {}
+    }
+    buttons.forEach(function (b) { b.addEventListener('click', function () { apply(b.dataset.compareMode); }); });
+    var saved = null;
+    try { saved = localStorage.getItem('compare_mode'); } catch (e) {}
+    apply(saved === 'diff' ? 'diff' : 'all');
+})();
+</script>
+{% endif %}
+{% endblock %}

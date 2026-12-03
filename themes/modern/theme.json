@@ -1,0 +1,24 @@
+{
+    "name": "Modern",
+    "version": "1.0.0",
+    "description": "A refined storefront theme with a sticky two-level navigation header.",
+    "author": "CoreCommerce",
+    "parent": "default",
+    "settings": [
+        {"key": "primary_color", "type": "color", "label": "themes_modern_primary_color", "hint": "themes_modern_primary_color_hint", "default": "#2563eb"},
+        {"key": "page_background", "type": "color", "label": "themes_modern_page_background", "hint": "themes_modern_page_background_hint", "default": "#f5f7fb"},
+        {"key": "surface_color", "type": "color", "label": "themes_modern_surface_color", "hint": "themes_modern_surface_color_hint", "default": "#ffffff"},
+        {"key": "topbar_color", "type": "color", "label": "themes_modern_topbar_color", "hint": "themes_modern_topbar_color_hint", "default": "#111827"},
+        {"key": "mainbar_color", "type": "color", "label": "themes_modern_mainbar_color", "hint": "themes_modern_mainbar_color_hint", "default": "#ffffff"},
+        {"key": "text_color", "type": "color", "label": "themes_modern_text_color", "hint": "themes_modern_text_color_hint", "default": "#172033"},
+        {"key": "content_width", "type": "number", "label": "themes_modern_content_width", "hint": "themes_modern_content_width_hint", "min": 960, "max": 1600, "default": 1280},
+        {"key": "font_family", "type": "select", "label": "themes_modern_font_family", "hint": "themes_modern_font_family_hint", "default": "dm_sans", "options": {"dm_sans": "theme_font_dm_sans", "system": "theme_font_system", "serif": "theme_font_serif"}},
+        {"key": "card_radius", "type": "number", "label": "themes_modern_card_radius", "hint": "themes_modern_card_radius_hint", "min": 4, "max": 28, "default": 16},
+        {"key": "logo_height", "type": "number", "label": "themes_modern_logo_height", "hint": "themes_modern_logo_height_hint", "min": 32, "max": 72, "default": 48},
+        {"key": "product_card_style", "type": "select", "label": "themes_modern_product_card_style", "hint": "themes_modern_product_card_style_hint", "default": "elevated", "options": {"elevated": "themes_modern_card_elevated", "flat": "themes_modern_card_flat"}},
+        {"key": "show_header_socials", "type": "checkbox", "label": "themes_modern_show_header_socials", "hint": "themes_modern_show_header_socials_hint", "default": true},
+        {"key": "show_header_phone", "type": "checkbox", "label": "themes_modern_show_header_phone", "hint": "themes_modern_show_header_phone_hint", "default": true},
+        {"key": "show_header_search", "type": "checkbox", "label": "themes_option_show_header_search", "hint": "themes_option_show_header_search_hint", "default": true},
+        {"key": "show_footer", "type": "checkbox", "label": "themes_option_show_footer", "hint": "themes_option_show_footer_hint", "default": true}
+    ]
+}

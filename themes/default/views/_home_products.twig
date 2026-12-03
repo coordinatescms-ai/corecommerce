@@ -1,0 +1,17 @@
+{# A carousel of product cards. heading, cards (StorefrontProductService::cards()), anchor #}
+{% set options = {perPage: 4, gap: '1.5rem', pagination: false, drag: 'free', snap: true, breakpoints: {1023: {perPage: 3, gap: '1rem'}, 767: {perPage: 2, gap: '0.75rem'}}} %}
+{% set labels = {prev: translator.trans('carousel_prev'), next: translator.trans('carousel_next'), first: translator.trans('carousel_first'), last: translator.trans('carousel_last'), slideX: translator.trans('carousel_go_to'), pageX: translator.trans('carousel_go_to'), slide: translator.trans('banner_slide_label'), slideLabel: translator.trans('carousel_slide_label'), carousel: translator.trans('carousel_role')} %}
+<section class="mb-12" aria-labelledby="{{ anchor }}">
+    {% if heading %}<h2 id="{{ anchor }}" class="mb-6 text-2xl font-bold text-gray-900 break-words">{{ heading }}</h2>{% endif %}
+    <div class="splide md:px-12" data-carousel="products" data-splide="{{ options|json_encode|e('html_attr') }}" data-i18n="{{ labels|json_encode|e('html_attr') }}">
+        <div class="splide__track pb-2">
+            <ul class="splide__list">
+                {% for product in cards %}
+                <li class="splide__slide flex [&>*]:w-full">
+                    {% include '_product_card.twig' %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</section>

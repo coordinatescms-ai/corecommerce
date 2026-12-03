@@ -1,0 +1,140 @@
+{# Filters of a catalog page. filters: CatalogFilterService::filters(), action: URL of the page, filtered: any filter is on. #}
+{% macro range(name_min, name_max, min, max, from, to, step, label_from, label_to, id) %}
+<div data-range data-min="{{ min }}" data-max="{{ max }}" data-step="{{ step }}">
+    <div class="flex items-center gap-2">
+        <input type="number" inputmode="decimal" step="{{ step }}" min="{{ min }}" max="{{ max }}" name="{{ name_min }}" value="{{ from }}" placeholder="{{ min }}" data-range-from
+               aria-label="{{ label_from }}" class="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <span class="text-gray-400" aria-hidden="true">&ndash;</span>
+        <input type="number" inputmode="decimal" step="{{ step }}" min="{{ min }}" max="{{ max }}" name="{{ name_max }}" value="{{ to }}" placeholder="{{ max }}" data-range-to
+               aria-label="{{ label_to }}" class="w-full min-w-0 rounded-md border border-gray-300 px-2 py-1.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+    <input type="range" min="{{ min }}" max="{{ max }}" step="{{ step }}" value="{{ from != '' ? from : min }}" data-range-slider-from aria-label="{{ label_from }}" class="mt-3 block w-full accent-blue-600">
+    <input type="range" min="{{ min }}" max="{{ max }}" step="{{ step }}" value="{{ to != '' ? to : max }}" data-range-slider-to aria-label="{{ label_to }}" class="block w-full accent-blue-600">
+</div>
+{% endmacro %}
+{% import _self as w %}
+
+<details class="mt-6 rounded-lg border border-gray-200 bg-white" data-filters>
+    <summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold uppercase tracking-wide text-blue-700 lg:hidden [&::-webkit-details-marker]:hidden">
+        {{ translator.trans('filters_title') }}
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </summary>
+    <p class="hidden bg-blue-50 px-4 py-4 text-center text-sm font-bold uppercase tracking-wide text-blue-700 lg:block">{{ translator.trans('filters_title') }}</p>
+
+    <form method="get" action="{{ action }}" class="space-y-5 p-4" data-filter-form>
+        {% if sort != 'new' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+
+        {% for filter in filters %}
+        {% if filter.kind == 'price' %}
+        <fieldset>
+            <legend class="mb-2 text-sm font-semibold text-gray-900">{{ translator.trans('filter_price') }}</legend>
+            {{ w.range('price_min', 'price_max', filter.min, filter.max, filter.from, filter.to, '1', translator.trans('filter_from'), translator.trans('filter_to')) }}
+        </fieldset>
+
+        {% elseif filter.kind == 'brand' %}
+        <fieldset>
+            <legend class="mb-2 text-sm font-semibold text-gray-900">{{ translator.trans('filter_brand') }}</legend>
+            <ul class="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                {% for option in filter.options %}
+                <li>
+                    <label class="flex items-center gap-2 text-sm {{ option.count == 0 and not option.checked ? 'text-gray-400' : 'text-gray-700' }}">
+                        <input type="checkbox" name="brand[]" value="{{ option.id }}" class="rounded border-gray-300 text-blue-600"{% if option.checked %} checked{% endif %}>
+                        <span class="min-w-0 flex-1 break-words">{{ option.label }}</span>
+                        <span class="text-xs text-gray-400">{{ option.count }}</span>
+                    </label>
+                </li>
+                {% endfor %}
+            </ul>
+        </fieldset>
+
+        {% elseif filter.kind == 'stock' %}
+        <label class="flex items-center gap-2 text-sm font-semibold text-gray-900">
+            <input type="checkbox" name="in_stock" value="1" class="rounded border-gray-300 text-blue-600"{% if filter.checked %} checked{% endif %}>
+            <span class="min-w-0 flex-1">{{ translator.trans('filter_in_stock') }}</span>
+            <span class="text-xs font-normal text-gray-400">{{ filter.count }}</span>
+        </label>
+
+        {% elseif filter.kind == 'flag' %}
+        <label class="flex items-center gap-2 text-sm font-semibold text-gray-900">
+            <input type="checkbox" name="f[{{ filter.id }}]" value="1" class="rounded border-gray-300 text-blue-600"{% if filter.checked %} checked{% endif %}>
+            <span class="min-w-0 flex-1 break-words">{{ filter.label }}</span>
+            <span class="text-xs font-normal text-gray-400">{{ filter.count }}</span>
+        </label>
+
+        {% elseif filter.kind == 'choice' %}
+        <fieldset>
+            <legend class="mb-2 text-sm font-semibold text-gray-900 break-words">{{ filter.label }}</legend>
+            <ul class="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                {% for option in filter.options %}
+                <li>
+                    <label class="flex items-center gap-2 text-sm {{ option.count == 0 and not option.checked ? 'text-gray-400' : 'text-gray-700' }}">
+                        <input type="checkbox" name="a[{{ filter.id }}][]" value="{{ option.id }}" class="rounded border-gray-300 text-blue-600"{% if option.checked %} checked{% endif %}>
+                        {% if option.swatch %}<span class="h-3.5 w-3.5 shrink-0 rounded-full border border-gray-300" style="background: {{ option.swatch }}" aria-hidden="true"></span>{% endif %}
+                        <span class="min-w-0 flex-1 break-words">{{ option.label }}</span>
+                        <span class="text-xs text-gray-400">{{ option.count }}</span>
+                    </label>
+                </li>
+                {% endfor %}
+            </ul>
+        </fieldset>
+
+        {% elseif filter.kind == 'number' %}
+        <fieldset>
+            <legend class="mb-2 text-sm font-semibold text-gray-900 break-words">{{ filter.label }}{% if filter.unit %}, {{ filter.unit }}{% endif %}</legend>
+            {{ w.range('n[' ~ filter.id ~ '][min]', 'n[' ~ filter.id ~ '][max]', filter.min, filter.max, filter.from, filter.to, filter.step, translator.trans('filter_from'), translator.trans('filter_to')) }}
+        </fieldset>
+        {% endif %}
+        {% endfor %}
+
+        <div class="flex flex-wrap items-center gap-3">
+            <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('filters_apply') }}</button>
+            {% if filtered %}<a href="{{ action }}{{ sort != 'new' ? '?sort=' ~ sort : '' }}" class="text-sm text-blue-600 hover:underline">{{ translator.trans('filters_reset') }}</a>{% endif %}
+        </div>
+    </form>
+</details>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var box = document.querySelector('[data-filters]');
+    var form = box ? box.querySelector('[data-filter-form]') : null;
+    if (!form) return;
+
+    // Always open on a wide screen (the summary is only for phones).
+    var wide = window.matchMedia('(min-width: 1024px)');
+    function sync() { if (wide.matches) box.open = true; }
+    sync();
+    if (wide.addEventListener) wide.addEventListener('change', sync);
+
+    // Range widgets: number inputs and sliders stay in step.
+    form.querySelectorAll('[data-range]').forEach(function (range) {
+        var from = range.querySelector('[data-range-from]'), to = range.querySelector('[data-range-to]');
+        var sliderFrom = range.querySelector('[data-range-slider-from]'), sliderTo = range.querySelector('[data-range-slider-to]');
+        sliderFrom.addEventListener('input', function () {
+            if (+sliderFrom.value > +sliderTo.value) sliderTo.value = sliderFrom.value;
+            from.value = sliderFrom.value; if (sliderTo.value !== range.dataset.max) to.value = sliderTo.value;
+        });
+        sliderTo.addEventListener('input', function () {
+            if (+sliderTo.value < +sliderFrom.value) sliderFrom.value = sliderTo.value;
+            to.value = sliderTo.value; if (sliderFrom.value !== range.dataset.min) from.value = sliderFrom.value;
+        });
+        from.addEventListener('input', function () { if (from.value !== '') sliderFrom.value = from.value; else sliderFrom.value = range.dataset.min; });
+        to.addEventListener('input', function () { if (to.value !== '') sliderTo.value = to.value; else sliderTo.value = range.dataset.max; });
+        [sliderFrom, sliderTo].forEach(function (s) { s.addEventListener('change', function () { form.requestSubmit(); }); });
+        [from, to].forEach(function (i) { i.addEventListener('change', function () { form.requestSubmit(); }); });
+    });
+
+    // Ticking a box applies the filter at once.
+    form.addEventListener('change', function (event) {
+        if (event.target.matches('input[type=checkbox]')) form.requestSubmit();
+    });
+
+    // A short URL: empty fields and ranges that cover everything are not sent.
+    form.addEventListener('submit', function () {
+        form.querySelectorAll('[data-range]').forEach(function (range) {
+            var from = range.querySelector('[data-range-from]'), to = range.querySelector('[data-range-to]');
+            if (from.value === '' || from.value === range.dataset.min) from.disabled = true;
+            if (to.value === '' || to.value === range.dataset.max) to.disabled = true;
+        });
+    });
+})();
+</script>

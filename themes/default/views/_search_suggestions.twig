@@ -1,0 +1,39 @@
+{# The dropdown of the autocomplete (HTML for the panel). q, products (cards + name_parts), categories (name_parts + url), total, all_url. #}
+{% import '_price.twig' as m %}
+{% macro marked(parts) %}{% for part in parts %}{% if part.match %}<mark class="rounded-sm bg-yellow-100 px-0 text-inherit">{{ part.text }}</mark>{% else %}{{ part.text }}{% endif %}{% endfor %}{% endmacro %}
+{% if products is empty and categories is empty %}
+<p class="px-4 py-5 text-sm text-gray-600" data-search-empty data-status="{{ translator.trans('search_status_none') }}">{{ translator.trans('search_nothing', {q: q}) }}</p>
+{% else %}
+<div data-status="{{ translator.trans('search_status_found', {count: total}) }}">
+    {% if categories is not empty %}
+    <p class="px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-gray-500" role="presentation">{{ translator.trans('categories') }}</p>
+    <ul role="presentation" class="pb-1">
+        {% for category in categories %}
+        <li role="presentation"><a href="{{ category.url }}" role="option" aria-selected="false" data-search-option class="flex items-center gap-2 px-4 py-2 text-sm text-gray-800 hover:bg-gray-50 data-[active=true]:bg-blue-50 data-[active=true]:text-blue-800"><span class="min-w-0 break-words">{{ _self.marked(category.name_parts) }}</span></a></li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if products is not empty %}
+    <p class="px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-gray-500" role="presentation">{{ translator.trans('search_products') }}</p>
+    <ul role="presentation">
+        {% for product in products %}
+        <li role="presentation">
+            <a href="/products/{{ product.slug|url_encode }}" role="option" aria-selected="false" data-search-option class="flex items-center gap-3 px-4 py-2 hover:bg-gray-50 data-[active=true]:bg-blue-50">
+                <span class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gray-100">
+                    {% if product.image %}<img src="{{ product.image }}" alt="" loading="lazy" class="h-full w-full object-cover">{% endif %}
+                </span>
+                <span class="min-w-0 flex-1">
+                    <span class="block break-words text-sm font-medium text-gray-900">{{ _self.marked(product.name_parts) }}</span>
+                    {% if not product.in_stock %}<span class="block text-xs text-red-700">{{ translator.trans('out_of_stock') }}</span>{% endif %}
+                </span>
+                <span class="shrink-0 text-right text-sm font-semibold {{ product.old_price ? 'text-red-600' : 'text-gray-900' }}">
+                    {% if product.from %}<span class="mr-1 text-xs font-normal text-gray-500">{{ translator.trans('price_from') }}</span>{% endif %}{{ m.money(product.price) }}
+                </span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    <a href="{{ all_url }}" data-search-option data-search-all class="block border-t border-gray-100 px-4 py-3 text-center text-sm font-semibold text-blue-700 hover:bg-gray-50 data-[active=true]:bg-blue-50">{{ translator.trans('search_show_all', {count: total}) }}</a>
+</div>
+{% endif %}

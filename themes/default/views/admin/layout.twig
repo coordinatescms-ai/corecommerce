@@ -1,0 +1,112 @@
+{% import '_icons.twig' as icons %}
+<!DOCTYPE html>
+<html lang="{{ locale.getLocale() }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{% block title %}{{ translator.trans('admin_panel') }}{% endblock %} - {{ store.name }}</title>
+    {% include '_favicons.twig' %}
+    {{ csrf.meta()|raw }}
+    <link rel="stylesheet" href="{{ asset_url('/assets/css/tailwind.css') }}">
+    <style nonce="{{ csp_nonce() }}">
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+    <div id="admin-overlay" class="fixed inset-0 z-30 bg-slate-900/50 hidden lg:hidden"></div>
+
+    <aside id="admin-sidebar" class="fixed inset-y-0 left-0 z-40 w-64 bg-slate-800 text-slate-300 flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-200"
+           aria-label="{{ translator.trans('main_navigation') }}">
+        <a href="/admin" class="flex items-center justify-center gap-2 h-14 px-4 border-b border-slate-700 text-white font-bold text-base shrink-0">
+            {{ icons.icon('cart', 'w-6 h-6 shrink-0') }}
+            <span class="truncate">{{ store.name }} {{ translator.trans('admin_brand') }}</span>
+        </a>
+
+        <nav class="flex-1 overflow-y-auto py-2">
+            {% set path = current_uri|split('?')|first %}
+            {% for item in admin_menu %}
+                {% set label = translator.trans('admin_menu_' ~ item.key) %}
+                {% if item.route is not null %}
+                    {% set active = path == item.route or (item.route != '/admin' and path starts with item.route ~ '/') %}
+                    <a href="{{ item.route }}" class="flex items-center gap-3 px-4 py-2.5 text-sm border-l-4 {% if active %}bg-slate-700 text-white border-blue-500{% else %}border-transparent hover:bg-slate-700/60 hover:text-white{% endif %}"
+                       {% if active %}aria-current="page"{% endif %}>
+                        {{ icons.icon(item.icon, 'w-5 h-5 shrink-0') }}<span class="truncate">{{ label }}</span>
+                    </a>
+                {% else %}
+                    <span class="flex items-center gap-3 px-4 py-2.5 text-sm border-l-4 border-transparent text-slate-400 cursor-not-allowed select-none" aria-disabled="true" title="{{ translator.trans('admin_coming_soon') }}">
+                        {{ icons.icon(item.icon, 'w-5 h-5 shrink-0') }}<span class="truncate">{{ label }}</span>
+                    </span>
+                {% endif %}
+            {% endfor %}
+        </nav>
+    </aside>
+
+    <div class="lg:pl-64 min-h-screen flex flex-col">
+        <header class="sticky top-0 z-20 h-14 bg-white border-b border-slate-200 flex items-center justify-between gap-2 px-3 sm:px-8">
+            <div class="flex items-center gap-2 min-w-0">
+                <button type="button" id="admin-menu-button" class="lg:hidden p-2 -ml-1 rounded-md text-slate-600 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        aria-controls="admin-sidebar" aria-expanded="false" aria-label="{{ translator.trans('menu_open') }}"
+                        data-label-open="{{ translator.trans('menu_open') }}" data-label-close="{{ translator.trans('menu_close') }}">
+                    {{ icons.icon('menu', 'w-6 h-6') }}
+                </button>
+                <a href="/" class="inline-flex items-center gap-2 border border-slate-300 rounded-md px-3 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-50 whitespace-nowrap">
+                    {{ icons.icon('external', 'w-4 h-4') }}<span>{{ translator.trans('admin_view_site') }}</span>
+                </a>
+            </div>
+            <div class="flex items-center gap-1 sm:gap-4 shrink-0">
+                {% include '_lang_menu.twig' %}
+                <span class="hidden md:inline text-sm text-slate-600 truncate max-w-[12rem]">{{ translator.trans('admin_hi', {'name': user.name}) }}</span>
+                <form method="POST" action="/logout">
+                    {{ csrf.field()|raw }}
+                    <button type="submit" class="inline-flex items-center gap-2 px-2 sm:px-3 py-2 rounded-md text-sm text-slate-700 hover:bg-slate-100 whitespace-nowrap">
+                        {{ icons.icon('logout', 'w-4 h-4') }}<span class="hidden sm:inline">{{ translator.trans('logout') }}</span>
+                        <span class="sr-only sm:hidden">{{ translator.trans('logout') }}</span>
+                    </button>
+                </form>
+            </div>
+        </header>
+
+        <main class="flex-1 p-4 sm:p-8 min-w-0">
+            {% for message in flash.pull() %}
+            <div class="mb-6 rounded-md border p-3 text-sm {% if message.type == 'success' %}bg-green-50 border-green-200 text-green-800{% elseif message.type == 'info' %}bg-blue-50 border-blue-200 text-blue-800{% elseif message.type == 'warning' %}bg-amber-50 border-amber-300 text-amber-900{% else %}bg-red-50 border-red-200 text-red-700{% endif %}" role="status">
+                {{ translator.trans(message.message) }}
+            </div>
+            {% endfor %}
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <script src="{{ asset_url('/assets/js/csp-handlers.js') }}"></script>
+    <script nonce="{{ csp_nonce() }}">
+    (function () {
+        var sidebar = document.getElementById('admin-sidebar');
+        var overlay = document.getElementById('admin-overlay');
+        var button = document.getElementById('admin-menu-button');
+
+        function setSidebar(open) {
+            sidebar.classList.toggle('-translate-x-full', !open);
+            overlay.classList.toggle('hidden', !open);
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+            button.setAttribute('aria-label', open ? button.dataset.labelClose : button.dataset.labelOpen);
+        }
+
+        button.addEventListener('click', function () { setSidebar(sidebar.classList.contains('-translate-x-full')); });
+        overlay.addEventListener('click', function () { setSidebar(false); });
+        document.addEventListener('keydown', function (event) { if (event.key === 'Escape') setSidebar(false); });
+        window.matchMedia('(min-width: 1024px)').addEventListener('change', function (e) { if (e.matches) setSidebar(false); });
+
+        var menus = document.querySelectorAll('[data-lang-menu]');
+        document.addEventListener('click', function (event) {
+            menus.forEach(function (menu) { if (!menu.contains(event.target)) menu.removeAttribute('open'); });
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') menus.forEach(function (menu) { menu.removeAttribute('open'); });
+        });
+    })();
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

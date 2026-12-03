@@ -1,0 +1,159 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+{% set editing = page is not null %}
+{% block title %}{{ translator.trans(editing ? 'content_edit_page' : 'content_new_page') }}{% endblock %}
+
+{% block content %}
+{% set e = errors %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans(editing ? 'content_edit_page' : 'content_new_page') }}</h1>
+    <a href="/admin/content" class="text-sm text-slate-600 hover:text-slate-900">&larr; {{ translator.trans('back_to_list') }}</a>
+</div>
+
+{% if e._form is defined %}<div class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ translator.trans(e._form) }}</div>{% endif %}
+{% if e is not empty %}<div class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>{% endif %}
+
+<form method="POST" action="{{ editing ? '/admin/content/' ~ page.id : '/admin/content' }}" novalidate data-content-form
+      data-upload-url="/admin/content/upload-image"
+      data-msg-upload-error="{{ translator.trans('error_image_upload') }}"
+      data-msg-link="{{ translator.trans('content_link_prompt') }}"
+      data-content-max="{{ rules.content_max }}">
+    {{ csrf.field()|raw }}
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div class="space-y-6 xl:col-span-2">
+            <section class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="content-main-title">
+                <h2 id="content-main-title" class="border-b border-slate-200 px-5 py-4 text-lg font-semibold text-slate-900">{{ translator.trans('content_page_details') }}</h2>
+                <div class="p-5">
+                    {{ f.input('content-title', 'title', translator.trans('content_page_title'), values.title, e.title is defined ? translator.trans(e.title, {max: rules.title_max}) : '', {required: true, maxlength: rules.title_max, autofocus: not editing}) }}
+                    {{ f.input('content-slug', 'slug', translator.trans('content_page_slug'), values.slug, e.slug is defined ? translator.trans(e.slug, {max: rules.slug_max}) : '', {maxlength: rules.slug_max, autocomplete: 'off', spellcheck: 'false', 'data-content-slug': true, 'data-auto': values.slug == '' ? '1' : '0'}, translator.trans('content_slug_hint'), '/pages/') }}
+                    <div class="mb-5" data-content-group>
+                        <label for="content-existing-group" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('content_existing_group') }}</label>
+                        <select id="content-existing-group" name="existing_group" data-existing-group class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">{{ translator.trans('content_group_new_option') }}</option>
+                            {% for group_name in group_names %}<option value="{{ group_name }}"{% if values.existing_group == group_name %} selected{% endif %}>{{ group_name }}</option>{% endfor %}
+                        </select>
+                        <div class="mt-3" data-new-group-wrap{% if values.existing_group %} hidden{% endif %}>
+                            {{ f.input('content-new-group', 'new_group', translator.trans('content_new_group_name'), values.new_group, e.group_name is defined ? translator.trans(e.group_name, {max: rules.group_max}) : '', {maxlength: rules.group_max, 'data-new-group': true}, translator.trans('content_group_hint')) }}
+                        </div>
+                    </div>
+
+                    <div class="mb-5">
+                        <label for="content-editor" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('content_body') }}</label>
+                        <div class="rounded-md border border-slate-300 shadow-sm focus-within:ring-2 focus-within:ring-blue-500">
+                            <div class="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2" role="toolbar" aria-label="{{ translator.trans('content_editor_toolbar') }}">
+                                <button type="button" data-command="bold" class="editor-tool" aria-label="{{ translator.trans('content_bold') }}" title="{{ translator.trans('content_bold') }}"><strong>B</strong></button>
+                                <button type="button" data-command="italic" class="editor-tool" aria-label="{{ translator.trans('content_italic') }}" title="{{ translator.trans('content_italic') }}"><em>I</em></button>
+                                <button type="button" data-command="insertUnorderedList" class="editor-tool" aria-label="{{ translator.trans('content_bulleted_list') }}" title="{{ translator.trans('content_bulleted_list') }}">• {{ translator.trans('content_list') }}</button>
+                                <button type="button" data-command="formatBlock" data-value="h2" class="editor-tool" aria-label="{{ translator.trans('content_heading') }}" title="{{ translator.trans('content_heading') }}">H2</button>
+                                <button type="button" data-command="formatBlock" data-value="p" class="editor-tool" aria-label="{{ translator.trans('content_paragraph') }}" title="{{ translator.trans('content_paragraph') }}">P</button>
+                                <button type="button" data-editor-link class="editor-tool" aria-label="{{ translator.trans('content_insert_link') }}" title="{{ translator.trans('content_insert_link') }}">{{ icons.icon('external', 'h-4 w-4') }}</button>
+                                <button type="button" data-editor-image class="editor-tool" aria-label="{{ translator.trans('content_upload_image') }}" title="{{ translator.trans('content_upload_image') }}">{{ icons.icon('image', 'h-4 w-4') }}</button>
+                                <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" data-editor-file aria-label="{{ translator.trans('content_upload_image') }}">
+                            </div>
+                            <div id="content-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="{{ translator.trans('content_body') }}" class="min-h-72 max-h-[42rem] overflow-y-auto p-4 text-sm leading-7 text-slate-800 focus:outline-none">{{ values.content|raw }}</div>
+                        </div>
+                        <textarea id="content-source" name="content" class="hidden" aria-hidden="true" tabindex="-1">{{ values.content }}</textarea>
+                        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('content_editor_hint', {size: rules.image_max_mb}) }}</p>
+                        {% if e.content is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.content, {max: rules.content_max}) }}</p>{% endif %}
+                        <p class="mt-1 hidden text-sm text-red-600" role="alert" data-editor-error></p>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="space-y-6">
+            <section class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="content-publish-title">
+                <h2 id="content-publish-title" class="border-b border-slate-200 px-5 py-4 text-lg font-semibold text-slate-900">{{ translator.trans('content_publishing') }}</h2>
+                <div class="space-y-4 p-5">
+                    {{ f.input('content-sort-order', 'sort_order', translator.trans('content_sort_order'), values.sort_order, e.sort_order is defined ? translator.trans(e.sort_order) : '', {type: 'number', min: 0, max: rules.sort_max, required: true}) }}
+                    <input type="hidden" name="is_published" value="0">
+                    <label for="content-published" class="flex items-start gap-2 text-sm font-medium text-slate-700"><input id="content-published" type="checkbox" name="is_published" value="1"{% if values.is_published %} checked{% endif %} class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"><span>{{ translator.trans('content_publish_page') }}</span></label>
+                </div>
+            </section>
+            <section class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="content-seo-title">
+                <h2 id="content-seo-title" class="border-b border-slate-200 px-5 py-4 text-lg font-semibold text-slate-900">{{ translator.trans('seo_settings') }}</h2>
+                <div class="p-5">
+                    {{ f.input('content-meta-title', 'meta_title', translator.trans('meta_title'), values.meta_title, e.meta_title is defined ? translator.trans(e.meta_title, {max: rules.meta_title_max}) : '', {maxlength: rules.meta_title_max}, null) }}
+                    {{ f.textarea('content-meta-description', 'meta_description', translator.trans('meta_description'), values.meta_description, e.meta_description is defined ? translator.trans(e.meta_description, {max: rules.meta_description_max}) : '', {rows: 4, maxlength: rules.meta_description_max}, null, {max: rules.meta_description_max, recommended: 160}) }}
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="mt-6 flex flex-wrap gap-3"><button type="submit" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700">{{ icons.icon('check', 'h-4 w-4') }}{{ translator.trans('save') }}</button><a href="/admin/content" class="rounded-md border border-slate-300 bg-white px-6 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a></div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<style nonce="{{ csp_nonce() }}">
+.editor-tool { display:inline-flex; align-items:center; justify-content:center; min-height:2.25rem; min-width:2.25rem; gap:.35rem; border:1px solid #cbd5e1; border-radius:.375rem; background:#fff; padding:.35rem .6rem; color:#334155; font-size:.875rem; }
+.editor-tool:hover { background:#f1f5f9; }
+#content-editor h2 { margin:1.25rem 0 .5rem; font-size:1.5rem; font-weight:700; line-height:1.3; }
+#content-editor p { margin:.65rem 0; }
+#content-editor ul { margin:.75rem 0; list-style:disc; padding-left:1.5rem; }
+#content-editor ol { margin:.75rem 0; list-style:decimal; padding-left:1.5rem; }
+#content-editor a { color:#1d4ed8; text-decoration:underline; }
+#content-editor img { max-width:100%; height:auto; border-radius:.375rem; }
+</style>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-content-form]');
+    var title = document.getElementById('content-title');
+    var slug = document.getElementById('content-slug');
+    var existingGroup = form.querySelector('[data-existing-group]');
+    var newGroupWrap = form.querySelector('[data-new-group-wrap]');
+    var newGroupInput = form.querySelector('[data-new-group]');
+    var editor = document.getElementById('content-editor');
+    var source = document.getElementById('content-source');
+    var file = form.querySelector('[data-editor-file]');
+    var errorBox = form.querySelector('[data-editor-error]');
+    var map = {'а':'a','б':'b','в':'v','г':'h','ґ':'g','д':'d','е':'e','є':'ye','ж':'zh','з':'z','и':'y','і':'i','ї':'yi','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ь':'','ю':'yu','я':'ya','ы':'y','э':'e','ё':'yo','ъ':'',"'":'','’':'','ʼ':'','ä':'ae','ö':'oe','ü':'ue','ß':'ss'};
+    function makeSlug(value) {
+        return value.toLowerCase().trim().split('').map(function (char) { return Object.prototype.hasOwnProperty.call(map, char) ? map[char] : char; }).join('').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, {{ rules.slug_max }}).replace(/-+$/g, '');
+    }
+    title.addEventListener('input', function () { if (slug.dataset.auto === '1') slug.value = makeSlug(title.value); });
+    slug.addEventListener('input', function () { slug.dataset.auto = '0'; });
+    function setGroupInput() {
+        var createNew = existingGroup.value === '';
+        newGroupWrap.hidden = !createNew;
+        newGroupInput.required = createNew;
+    }
+    existingGroup.addEventListener('change', setGroupInput);
+    setGroupInput();
+    form.querySelectorAll('[data-command]').forEach(function (button) {
+        button.addEventListener('mousedown', function (event) { event.preventDefault(); });
+        button.addEventListener('click', function () {
+            editor.focus();
+            document.execCommand(button.dataset.command, false, button.dataset.value || null);
+        });
+    });
+    form.querySelector('[data-editor-link]').addEventListener('click', function () {
+        editor.focus();
+        var url = window.prompt(form.dataset.msgLink);
+        if (url) document.execCommand('createLink', false, url.trim());
+    });
+    form.querySelector('[data-editor-image]').addEventListener('click', function () { file.click(); });
+    file.addEventListener('change', function () {
+        var image = file.files && file.files[0];
+        if (!image) return;
+        errorBox.classList.add('hidden');
+        var body = new FormData();
+        body.append('csrf_token', form.querySelector('input[name="csrf_token"]').value);
+        body.append('image', image);
+        fetch(form.dataset.uploadUrl, {method:'POST', body:body, credentials:'same-origin', headers:{'Accept':'application/json'}})
+            .then(function (response) { return response.json().then(function (data) { if (!response.ok || !data.ok) throw new Error(data.message || form.dataset.msgUploadError); return data; }); })
+            .then(function (data) {
+                editor.focus();
+                document.execCommand('insertImage', false, data.url);
+                var inserted = editor.querySelectorAll('img');
+                var latest = inserted[inserted.length - 1];
+                if (latest) { latest.alt = image.name.replace(/\.[^.]+$/, '').slice(0, 250); latest.loading = 'lazy'; }
+                file.value = '';
+            })
+            .catch(function (error) { errorBox.textContent = error.message || form.dataset.msgUploadError; errorBox.classList.remove('hidden'); file.value = ''; });
+    });
+    form.addEventListener('submit', function () { source.value = editor.innerHTML; });
+})();
+</script>
+{% endblock %}

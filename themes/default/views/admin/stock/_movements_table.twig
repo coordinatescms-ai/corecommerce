@@ -1,0 +1,32 @@
+{# Movement journal rows. rows: list of stock_movements rows. #}
+{% set tone = {receipt: 'bg-green-50 text-green-700', writeoff: 'bg-red-50 text-red-700', correction: 'bg-amber-50 text-amber-700', reserve: 'bg-blue-50 text-blue-700', release: 'bg-slate-100 text-slate-700', sale: 'bg-violet-50 text-violet-700', transfer: 'bg-slate-100 text-slate-700'} %}
+<div class="relative overflow-x-auto">
+    <table class="w-full min-w-[760px] text-sm">
+        <thead>
+            <tr class="text-left text-slate-600 border-b border-slate-200">
+                <th scope="col" class="px-5 py-3 font-semibold whitespace-nowrap">{{ translator.trans('stock_col_date') }}</th>
+                <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('stock_sku') }}</th>
+                <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('stock_col_type') }}</th>
+                <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('stock_location') }}</th>
+                <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('stock_col_change') }}</th>
+                <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('stock_col_after') }}</th>
+                <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('stock_comment') }}</th>
+                <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('stock_col_user') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for m in rows %}
+            <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{{ m.created_at }}</td>
+                <td class="px-5 py-3 break-all"><a href="/admin/stock/movements?sku={{ m.sku|url_encode }}" class="text-slate-900 hover:text-blue-600">{{ m.sku }}</a></td>
+                <td class="px-5 py-3"><span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium {{ tone[m.type] ?? 'bg-slate-100 text-slate-700' }}">{{ translator.trans('move_' ~ m.type) }}</span></td>
+                <td class="px-5 py-3 text-slate-600 whitespace-nowrap">{% if m.location_code %}{{ m.location_name != '' ? m.location_name : (m.location_default ? translator.trans('stock_location_default_name') : m.location_code) }}{% else %}—{% endif %}</td>
+                <td class="px-5 py-3 text-right whitespace-nowrap font-medium {{ m.quantity > 0 ? 'text-green-700' : 'text-red-700' }}">{{ m.quantity > 0 ? '+' : '' }}{{ m.quantity }}</td>
+                <td class="px-5 py-3 text-right whitespace-nowrap text-slate-700">{{ m.on_hand_after }}{% if m.reserved_after > 0 %} <span class="text-xs text-slate-400">({{ translator.trans('stock_reserved') }}: {{ m.reserved_after }})</span>{% endif %}</td>
+                <td class="px-5 py-3 text-slate-600 break-words max-w-xs">{{ m.comment ?: '—' }}{% if m.reference %} <span class="text-xs text-slate-400">{{ m.reference }}</span>{% endif %}</td>
+                <td class="px-5 py-3 text-slate-600">{{ m.user_name ?: '—' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

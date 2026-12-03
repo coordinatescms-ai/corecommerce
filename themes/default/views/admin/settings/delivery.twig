@@ -1,0 +1,162 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{# Translated error of a field (empty when none). #}
+{% macro err(e, params, field) %}{% if e[field] is defined %}{{ translator.trans(e[field], params[field]|default({})) }}{% endif %}{% endmacro %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% import _self as m %}
+{% set e = errors %}
+{% set btn_primary = 'inline-flex items-center rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+{% set btn_secondary = 'inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+{% if e is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<div class="space-y-6 max-w-5xl">
+    {# 1. Shipping in the total + countries #}
+    <form method="POST" action="/admin/settings/delivery" novalidate>
+        {{ csrf.field()|raw }}
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="delivery-general">
+            <h2 id="delivery-general" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('truck', 'w-5 h-5') }}</span>{{ translator.trans('delivery_general') }}
+            </h2>
+            <div class="p-5">
+                <label class="flex items-start gap-2 text-sm text-slate-700 mb-4">
+                    <input type="checkbox" name="include_cost" value="1" class="mt-0.5 rounded border-slate-300"{% if values.include_cost %} checked{% endif %}>
+                    <span>{{ translator.trans('delivery_include_cost') }}<span class="block text-xs text-slate-500">{{ translator.trans('delivery_include_cost_hint') }}</span></span>
+                </label>
+                <label class="flex items-start gap-2 text-sm text-slate-700 mb-6">
+                    <input type="checkbox" name="auto_order_status" value="1" class="mt-0.5 rounded border-slate-300"{% if values.auto_order_status %} checked{% endif %}>
+                    <span>{{ translator.trans('delivery_auto_order_status') }}<span class="block text-xs text-slate-500">{{ translator.trans('delivery_auto_order_status_hint') }}</span></span>
+                </label>
+
+                <h3 class="flex items-center gap-2 text-base font-semibold text-slate-900 mb-1"><span class="text-slate-500">{{ icons.icon('globe', 'w-4 h-4') }}</span>{{ translator.trans('delivery_countries_block') }}</h3>
+                <p class="text-xs text-slate-500 mb-4">{{ translator.trans('delivery_countries_block_hint') }}</p>
+                <label class="inline-flex items-start gap-2 text-sm text-slate-700 mb-4">
+                    <input type="checkbox" name="country_choice" value="1" class="mt-0.5 rounded border-slate-300"{% if values.country_choice %} checked{% endif %}>
+                    <span>{{ translator.trans('delivery_country_choice') }}<span class="block text-xs text-slate-500">{{ translator.trans('delivery_country_choice_hint') }}</span></span>
+                </label>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.input('countries', 'countries', translator.trans('delivery_countries'), values.countries, m.err(e, params, 'countries'),
+                        {autocomplete: 'off', placeholder: 'UA, PL, DE', spellcheck: 'false'}, translator.trans('delivery_countries_hint')) }}
+                    {{ f.input('default_country', 'default_country', translator.trans('delivery_default_country'), values.default_country, m.err(e, params, 'default_country'),
+                        {maxlength: 2, autocomplete: 'off', placeholder: 'UA', spellcheck: 'false'}, translator.trans('delivery_default_country_hint')) }}
+                </div>
+                <button type="submit" class="{{ btn_primary }}">{{ translator.trans('save') }}</button>
+            </div>
+        </section>
+    </form>
+
+    {# 2. Delivery methods #}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="delivery-methods">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200">
+            <h2 id="delivery-methods" class="flex items-center gap-3 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('map', 'w-5 h-5') }}</span>{{ translator.trans('delivery_methods') }}
+            </h2>
+            <a href="/admin/settings/delivery/methods/create" class="{{ btn_primary }} gap-2">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('delivery_add_method') }}</a>
+        </div>
+        {% if methods is empty %}
+        <p class="px-5 py-10 text-center text-slate-500">{{ translator.trans('delivery_no_methods') }}</p>
+        {% else %}
+        <ul class="divide-y divide-slate-100">
+            {% for method in methods %}
+            <li class="flex flex-col sm:flex-row sm:items-center gap-3 p-4 sm:px-5">
+                <span class="w-10 shrink-0 text-sm text-slate-400" title="{{ translator.trans('delivery_method_sort') }}">#{{ method.sort_order }}</span>
+                <div class="min-w-0 flex-1">
+                    <p class="font-medium text-slate-900 truncate">{{ method.name }}</p>
+                    <p class="text-xs text-slate-500">
+                        {{ carrier_names[method.carrier]|default(method.carrier) }}
+                        {% if not method.carrier_available %}<span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">{{ translator.trans('delivery_carrier_unavailable') }}</span>{% endif %}
+                        &middot; {{ currency.format(method.price) }}
+                    </p>
+                    {% if method.description %}<p class="mt-1 text-sm text-slate-600">{{ method.description }}</p>{% endif %}
+                </div>
+                <span class="inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-medium {{ method.is_enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600' }}">{{ translator.trans(method.is_enabled ? 'delivery_status_on' : 'delivery_status_off') }}</span>
+                <div class="flex gap-2">
+                    <a href="/admin/settings/delivery/methods/{{ method.id }}/edit" class="{{ btn_secondary }}">{{ translator.trans('edit') }}</a>
+                    <form method="POST" action="/admin/settings/delivery/methods/{{ method.id }}/delete" data-confirm="{{ translator.trans('confirm_delete_delivery_method', {name: method.name}) }}">
+                        {{ csrf.field()|raw }}
+                        <button type="submit" class="rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                    </form>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
+
+    {# 3. Delivery services come from plugins, which are managed on the Plugins page #}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="delivery-plugins">
+        <h2 id="delivery-plugins" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('plug', 'w-5 h-5') }}</span>{{ translator.trans('delivery_plugins') }}
+        </h2>
+        <div class="p-5 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-slate-600 max-w-2xl">{{ translator.trans('delivery_plugins_hint') }}</p>
+            <a href="/admin/plugins" class="{{ btn_secondary }}">{{ translator.trans('delivery_plugins_manage') }}</a>
+        </div>
+    </section>
+
+    {# 4. Settings every enabled carrier declares (API keys, sender data) #}
+    {% for code, form in carrier_forms %}
+    <form method="POST" action="/admin/settings/delivery/carriers/{{ code }}" id="carrier-{{ code }}" novalidate>
+        {{ csrf.field()|raw }}
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="carrier-title-{{ code }}">
+            <h2 id="carrier-title-{{ code }}" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('settings', 'w-5 h-5') }}</span>{{ translator.trans('delivery_carrier_settings', {name: carrier_names[code]}) }}
+            </h2>
+            <div class="p-5">
+                {% if not form.builtin %}
+                {% set mv = form.method_values %}
+                <label class="inline-flex items-start gap-2 text-sm text-slate-700 mb-5">
+                    <input type="checkbox" name="method_is_enabled" value="1" class="mt-0.5 rounded border-slate-300"{% if mv.method_is_enabled %} checked{% endif %}>
+                    <span>{{ translator.trans('delivery_carrier_enabled') }}<span class="block text-xs text-slate-500">{{ translator.trans('delivery_carrier_enabled_hint') }}</span></span>
+                </label>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.input(code ~ '-method-name', 'method_name', translator.trans('delivery_method_name'), mv.method_name, m.err(form.errors, {}, 'method_name'),
+                        {required: true, maxlength: 150, autocomplete: 'off'}, translator.trans('delivery_method_name_hint')) }}
+                    {{ f.input(code ~ '-method-description', 'method_description', translator.trans('delivery_method_description'), mv.method_description, m.err(form.errors, {}, 'method_description'),
+                        {maxlength: 500, autocomplete: 'off'}, translator.trans('delivery_method_description_hint')) }}
+                    {{ f.input(code ~ '-method-price', 'method_price', translator.trans('delivery_method_price'), mv.method_price, m.err(form.errors, {}, 'method_price'),
+                        {inputmode: 'decimal', autocomplete: 'off', required: true}, translator.trans('delivery_method_price_hint'), currency.symbol) }}
+                    {{ f.input(code ~ '-method-sort', 'method_sort_order', translator.trans('delivery_method_sort'), mv.method_sort_order, m.err(form.errors, {}, 'method_sort_order'),
+                        {type: 'number', min: 0, max: 9999, step: 1, inputmode: 'numeric', required: true}, translator.trans('delivery_method_sort_hint')) }}
+                </div>
+                {% if form.fields is not empty %}<h3 class="mt-2 mb-3 text-sm font-semibold text-slate-900">{{ translator.trans('delivery_carrier_connection') }}</h3>{% endif %}
+                {% endif %}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {% for row in form.fields %}
+                    {% set field = row.field %}
+                    {% set hint = field.hintKey ? translator.trans(field.hintKey) : '' %}
+                    {% if field.type == 'password' and row.has_secret %}{% set hint = translator.trans('delivery_secret_saved') ~ ' ' ~ hint %}{% endif %}
+                    {{ f.input(code ~ '-' ~ field.key, field.key, translator.trans(field.labelKey), row.value, form.errors[field.key] is defined ? translator.trans(form.errors[field.key]) : '',
+                        {type: field.type, maxlength: field.maxLength, autocomplete: 'off'}|merge(field.required and not row.has_secret ? {required: true} : {}), hint) }}
+                    {% endfor %}
+                </div>
+                <button type="submit" class="{{ btn_primary }}">{{ translator.trans('save') }}</button>
+            </div>
+        </section>
+    </form>
+    {% endfor %}
+
+    {# 5. Background jobs: waybills #}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="delivery-queue">
+        <h2 id="delivery-queue" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('history', 'w-5 h-5') }}</span>{{ translator.trans('delivery_queue') }}
+        </h2>
+        <div class="p-5 text-sm text-slate-700">
+            <p>{{ translator.trans('delivery_queue_status', {pending: queue.pending, failed: queue.failed}) }}</p>
+            <p class="mt-2 text-xs text-slate-500">{{ translator.trans('delivery_queue_hint') }}</p>
+            <pre class="mt-2 overflow-x-auto rounded-md bg-slate-900 p-3 text-xs text-slate-100">* * * * *  php bin/console queue:work
+15 3 * * *  php bin/console delivery:sync</pre>
+        </div>
+    </section>
+</div>
+{% endblock %}

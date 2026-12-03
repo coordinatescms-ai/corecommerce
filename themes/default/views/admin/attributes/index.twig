@@ -1,0 +1,79 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans('admin_menu_attributes') }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_attributes') }}</h1>
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="/admin/attributes/groups" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('attribute_groups') }}</a>
+        <a href="/admin/attributes/create" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+            {{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('admin_new_attribute') }}
+        </a>
+    </div>
+</div>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm">
+    {% if rows is empty %}
+    <div class="px-5 py-12 text-center">
+        <p class="text-slate-500 mb-4">{{ translator.trans('no_attributes') }}</p>
+        <a href="/admin/attributes/create" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('admin_new_attribute') }}</a>
+    </div>
+    {% else %}
+    <div class="relative overflow-x-auto">
+        <table class="w-full min-w-[720px] text-sm">
+            <thead>
+                <tr class="text-left text-slate-600 border-b border-slate-200">
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('col_name') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('attribute_type') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('attribute_group') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('attribute_values') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('products') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right"><span class="sr-only">{{ translator.trans('col_actions') }}</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                {% set attribute = row.attribute %}
+                <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                    <td class="px-5 py-3">
+                        <a href="/admin/attributes/{{ attribute.id }}/edit" class="font-medium text-slate-900 hover:text-blue-600 break-words">{{ attribute.name }}</a>
+                        <div class="text-xs text-slate-500 break-all">{{ attribute.code }}{% if attribute.unit %} · {{ attribute.unit }}{% endif %}</div>
+                    </td>
+                    <td class="px-5 py-3 text-slate-700">{{ translator.trans('attribute_type_' ~ attribute.type) }}</td>
+                    <td class="px-5 py-3 text-slate-600">{{ row.group ?? '—' }}</td>
+                    <td class="px-5 py-3 text-right text-slate-700">{{ attribute.type in ['select', 'multiselect'] ? row.values : '—' }}</td>
+                    <td class="px-5 py-3 text-right text-slate-700">{{ row.products }}</td>
+                    <td class="px-5 py-3">
+                        <div class="flex items-center justify-end gap-2">
+                            <a href="/admin/attributes/{{ attribute.id }}/edit" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">{{ translator.trans('edit') }}</a>
+                            {% if row.products > 0 %}
+                            <span class="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-300 cursor-not-allowed" aria-disabled="true"
+                                  title="{{ translator.trans('error_attribute_in_use') }}">{{ translator.trans('delete') }}</span>
+                            {% else %}
+                            <form method="POST" action="/admin/attributes/{{ attribute.id }}/delete" data-confirm="{{ translator.trans('confirm_delete_attribute', {name: attribute.name}) }}">
+                                {{ csrf.field()|raw }}
+                                <button type="submit" class="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    form.addEventListener('submit', function (event) {
+        if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+    });
+});
+</script>
+{% endblock %}

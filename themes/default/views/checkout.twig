@@ -1,0 +1,288 @@
+{% extends 'layout.twig' %}
+{% import '_form_macros.twig' as ff %}
+{% import '_price.twig' as m %}
+
+{% block title %}{{ translator.trans('checkout') }} - {{ parent() }}{% endblock %}
+
+{% macro radio_box(group, id, name, description, checked, extra) %}
+<label class="block rounded-md border border-gray-300 p-3 cursor-pointer hover:bg-gray-50 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50" data-{{ group }}-id="{{ id }}">
+    <span class="flex items-start gap-3">
+        <input type="radio" name="{{ group }}" value="{{ id }}" class="mt-1"{% if checked %} checked{% endif %}>
+        <span class="min-w-0 flex-1">
+            <span class="block font-medium text-gray-900">{{ name }}</span>
+            {% if description %}<span class="block text-sm text-gray-600">{{ description }}</span>{% endif %}
+        </span>
+    </span>
+    {{ extra|raw }}
+</label>
+{% endmacro %}
+
+{% block content %}
+{% import _self as x %}
+{% set e = errors %}
+{% set input_class = 'w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 border-gray-300 focus:ring-blue-500' %}
+<h1 class="text-3xl font-bold text-gray-900 mb-8">{{ translator.trans('checkout') }}</h1>
+
+<div id="checkout-problems" class="mb-6 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700{% if problems is empty and e is empty %} hidden{% endif %}" role="alert">
+    <ul class="space-y-1" data-problems>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+    {% if e is not empty %}<p class="{% if problems is not empty %}mt-2 {% endif %}">{{ translator.trans('form_has_errors') }}</p>{% endif %}
+</div>
+
+{{ slot('checkout_before_form') }}
+
+<form method="POST" action="/checkout" novalidate data-checkout-form class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    {{ csrf.field()|raw }}
+    <input type="hidden" name="checkout_token" value="{{ token }}">
+
+    <div class="lg:col-span-2 space-y-6">
+        <section class="bg-white rounded-lg shadow-md p-6" aria-labelledby="co-contacts">
+            <h2 id="co-contacts" class="text-xl font-semibold text-gray-900 mb-4">{{ translator.trans('checkout_contacts') }}</h2>
+            {{ ff.field('co-name', 'name', 'text', translator.trans('checkout_name'), values.name, e.name is defined ? translator.trans(e.name, {max: limits.name}) : '', {required: true, maxlength: limits.name, autocomplete: 'name'}) }}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+                {{ ff.field('co-email', 'email', 'email', translator.trans('checkout_email'), values.email, e.email is defined ? translator.trans(e.email) : '', {required: true, maxlength: limits.email, autocomplete: 'email', inputmode: 'email'}) }}
+                {{ ff.field('co-phone', 'phone', 'tel', translator.trans('checkout_phone'), values.phone, e.phone is defined ? translator.trans(e.phone) : '', {required: true, maxlength: 30, autocomplete: 'tel', inputmode: 'tel', 'data-phone': true, 'data-phone-country': phone_country}) }}
+            </div>
+        </section>
+
+        <section class="bg-white rounded-lg shadow-md p-6" aria-labelledby="co-address">
+            <h2 id="co-address" class="text-xl font-semibold text-gray-900 mb-4">{{ translator.trans('checkout_address') }}</h2>
+            {% if show_country %}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+                <div class="mb-4">
+                    <label for="co-country" class="block text-sm font-medium text-gray-700 mb-1">{{ translator.trans('checkout_country') }}<span class="text-red-500" aria-hidden="true"> *</span></label>
+                    <select id="co-country" name="country" data-country class="{{ input_class }}{% if e.country is defined %} border-red-500{% endif %}" autocomplete="country">
+                        <option value="">{{ translator.trans('checkout_country_choose') }}</option>
+                        {% for o in country_options %}<option value="{{ o.value }}"{% if o.value == values.country %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+                    </select>
+                    {% if e.country is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.country) }}</p>{% endif %}
+                </div>
+                <div class="mb-4">
+                    <label for="co-region" class="block text-sm font-medium text-gray-700 mb-1">{{ translator.trans('checkout_region') }}<span class="text-red-500{% if not region_required %} hidden{% endif %}" aria-hidden="true" data-region-star> *</span></label>
+                    <select id="co-region" name="region" data-region class="{{ input_class }} disabled:bg-gray-100 disabled:text-gray-500{% if e.region is defined %} border-red-500{% endif %}"{% if region_list is empty %} disabled{% endif %}>
+                        <option value="">{{ translator.trans('checkout_region_choose') }}</option>
+                        {% for o in region_list %}<option value="{{ o.value }}"{% if o.value == values.region %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+                    </select>
+                    <p class="mt-1 text-xs text-gray-500{% if values.country != '' and region_list is not empty %} hidden{% endif %}" data-region-note>{% if values.country == '' %}{{ translator.trans('geo_region_choose_country') }}{% elseif region_list is empty %}{{ translator.trans('checkout_region_none') }}{% endif %}</p>
+                    {% if e.region is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.region) }}</p>{% endif %}
+                </div>
+                {# Asked only when the tax service of the shop needs it for the country (the page shows / hides it by itself). #}
+                <div class="mb-4{% if not postcode_required %} hidden{% endif %}" data-postcode-wrap>
+                    <label for="co-postcode" class="block text-sm font-medium text-gray-700 mb-1">{{ translator.trans('checkout_postcode') }}<span class="text-red-500" aria-hidden="true"> *</span></label>
+                    <input id="co-postcode" type="text" name="postcode" value="{{ values.postcode|default('') }}" maxlength="12" autocomplete="postal-code" class="{{ input_class }}{% if e.postcode is defined %} border-red-500{% endif %}"{% if not postcode_required %} disabled{% endif %}>
+                    {% if e.postcode is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.postcode) }}</p>{% endif %}
+                </div>
+            </div>
+            {% endif %}
+            <label for="co-address-text" class="block text-sm font-medium text-gray-700 mb-1">{{ translator.trans('checkout_address_text') }}<span class="text-red-500{% if not address_required %} hidden{% endif %}" aria-hidden="true" data-address-star> *</span></label>
+            <textarea id="co-address-text" name="address" rows="3" maxlength="{{ limits.address }}" autocomplete="street-address" data-address
+                      class="{{ input_class }}{% if e.address is defined %} border-red-500{% endif %}" aria-describedby="co-address-hint">{{ values.address }}</textarea>
+            <p id="co-address-hint" class="mt-1 text-xs text-gray-500">{{ translator.trans('checkout_address_hint') }}</p>
+            {% if e.address is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.address, {max: limits.address}) }}</p>{% endif %}
+        </section>
+
+        <section class="bg-white rounded-lg shadow-md p-6" aria-labelledby="co-delivery">
+            <h2 id="co-delivery" class="text-xl font-semibold text-gray-900 mb-4">{{ translator.trans('checkout_delivery') }}</h2>
+            {% if e.delivery is defined %}<p class="mb-3 text-sm text-red-600" role="alert">{{ translator.trans(e.delivery) }}</p>{% endif %}
+            <p class="mb-3 text-sm text-gray-600{% if delivery_options is not empty %} hidden{% endif %}" data-delivery-empty>{{ translator.trans('checkout_delivery_none') }}</p>
+            <div class="space-y-3" data-delivery-list>
+                {% for d in delivery_options %}
+                {% set fields %}
+                <span class="mt-3 block space-y-3{% if values.delivery != d.id %} hidden{% endif %}" data-dest-for="{{ d.id }}">
+                    {% if d.pickup_address %}<span class="block text-sm text-gray-700">{{ translator.trans('checkout_pickup_address') }}: {{ d.pickup_address }}</span>{% endif %}
+                    {% set active = values.delivery == d.id %}
+                    {% for f in d.fields %}
+                    {% set err = e['dest_' ~ f.key] is defined and active ? translator.trans(e['dest_' ~ f.key]) : '' %}
+                    {% if f.label_of %}
+                    <input type="hidden" name="dest[{{ f.key }}]" data-for="{{ d.id }}" value="{{ active ? values.destination[f.key]|default('') : '' }}"{% if not active %} disabled{% endif %}>
+                    {% elseif f.type == 'directory' %}
+                    {% set blocked = f.depends_on and (not active or values.destination[f.depends_on]|default('') == '') %}
+                    <span class="block relative" id="dir-{{ d.id }}-{{ f.key }}" data-dir data-method="{{ d.id }}" data-field="{{ f.key }}" data-depends="{{ f.depends_on }}" data-label="{{ f.name_field }}">
+                        <span id="dir-{{ d.id }}-{{ f.key }}-lbl" class="block text-sm font-medium text-gray-700 mb-1">{{ translator.trans(f.label_key) }}{% if f.required %}<span class="text-red-500" aria-hidden="true"> *</span>{% endif %}</span>
+                        <input type="text" id="dir-{{ d.id }}-{{ f.key }}-input" data-dir-input role="combobox" aria-labelledby="dir-{{ d.id }}-{{ f.key }}-lbl" aria-autocomplete="list" aria-expanded="false" aria-controls="dir-{{ d.id }}-{{ f.key }}-list" autocomplete="off"
+                               value="{{ active and f.name_field ? values.destination[f.name_field]|default('') : '' }}" placeholder="{{ translator.trans(blocked ? 'checkout_dir_first' : 'checkout_dir_type') }}"{% if blocked %} disabled{% endif %}
+                               class="{{ input_class }}{% if err %} border-red-500{% endif %} disabled:bg-gray-100 disabled:text-gray-500">
+                        <input type="hidden" name="dest[{{ f.key }}]" data-for="{{ d.id }}" value="{{ active ? values.destination[f.key]|default('') : '' }}"{% if not active %} disabled{% endif %}>
+                        <ul id="dir-{{ d.id }}-{{ f.key }}-list" role="listbox" data-dir-list class="hidden absolute z-20 left-0 right-0 mt-1 max-h-64 overflow-auto bg-white border border-gray-200 rounded-md shadow-lg"></ul>
+                        {% if err %}<span class="mt-1 block text-sm text-red-600" role="alert">{{ err }}</span>{% endif %}
+                    </span>
+                    {% else %}
+                    <span class="block">
+                        <span class="block text-sm font-medium text-gray-700 mb-1">{{ translator.trans(f.label_key) }}{% if f.required %}<span class="text-red-500" aria-hidden="true"> *</span>{% endif %}</span>
+                        <input type="text" name="dest[{{ f.key }}]" value="{{ active ? values.destination[f.key]|default('') : '' }}" maxlength="{{ f.max }}" autocomplete="off"
+                               class="{{ input_class }}{% if err %} border-red-500{% endif %}"{% if not active %} disabled{% endif %}>
+                        {% if err %}<span class="mt-1 block text-sm text-red-600" role="alert">{{ err }}</span>{% endif %}
+                    </span>
+                    {% endif %}
+                    {% endfor %}
+                </span>
+                {% endset %}
+                {{ x.radio_box('delivery', d.id, d.name, d.description, values.delivery == d.id, fields) }}
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="bg-white rounded-lg shadow-md p-6" aria-labelledby="co-payment">
+            <h2 id="co-payment" class="text-xl font-semibold text-gray-900 mb-4">{{ translator.trans('checkout_payment') }}</h2>
+            {% if e.payment is defined %}<p class="mb-3 text-sm text-red-600" role="alert">{{ translator.trans(e.payment) }}</p>{% endif %}
+            {% if payment_options is empty %}<p class="text-sm text-gray-600">{{ translator.trans('checkout_payment_none') }}</p>{% endif %}
+            <div class="space-y-3" data-payment-list>
+                {% for p in payment_options %}{{ x.radio_box('payment', p.id, p.name, p.description, values.payment == p.id, '') }}{% endfor %}
+            </div>
+        </section>
+
+        <section class="bg-white rounded-lg shadow-md p-6" aria-labelledby="co-comment">
+            <h2 id="co-comment" class="text-xl font-semibold text-gray-900 mb-4">{{ translator.trans('checkout_comment') }}</h2>
+            <textarea id="co-comment-field" name="comment" rows="3" maxlength="{{ limits.comment }}" class="{{ input_class }}{% if e.comment is defined %} border-red-500{% endif %}" aria-label="{{ translator.trans('checkout_comment') }}">{{ values.comment }}</textarea>
+            {% if e.comment is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.comment, {max: limits.comment}) }}</p>{% endif %}
+            {{ slot('checkout_consent') }}
+        </section>
+    </div>
+
+    <div>
+        <div class="bg-white rounded-lg shadow-md p-6 lg:sticky lg:top-4" aria-live="polite">
+            <h2 class="text-xl font-semibold text-gray-900 mb-4">{{ translator.trans('order_summary') }}</h2>
+            <ul class="mb-4 space-y-2 text-sm">
+                {% for item in cart_items %}
+                <li class="flex justify-between gap-3">
+                    <span class="min-w-0 text-gray-700">{{ item.name }}{% if item.options is not empty %} <span class="text-gray-500">({{ item.options|join(', ') }})</span>{% endif %} × {{ item.quantity }}</span>
+                    <span class="shrink-0">{{ m.money(item.price_cents * item.quantity / 100) }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            <div class="space-y-3 border-t pt-4" data-summary-rows>
+                {% for row in summary.rows %}
+                <div class="flex justify-between gap-3"><span class="text-gray-600">{{ row.label }}{% if row.included %} <span class="text-xs text-gray-400">({{ translator.trans('checkout_tax_included_short') }})</span>{% endif %}</span><span class="font-medium {{ row.type == 'discount' ? 'text-green-700' : '' }}">{{ row.text }}</span></div>
+                {% endfor %}
+                {% if summary.delivery is not null %}
+                <div class="flex justify-between gap-3"><span class="text-gray-600">{{ translator.trans('checkout_delivery') }}</span><span class="font-medium">{{ summary.delivery.known ? summary.delivery.text : '—' }}{% if summary.delivery.note %} <span class="text-xs font-normal text-gray-400">({{ summary.delivery.note }})</span>{% endif %}</span></div>
+                {% endif %}
+            </div>
+            <div class="border-t mt-4 pt-4 flex justify-between">
+                <span class="text-lg font-semibold">{{ translator.trans('total') }}</span>
+                <span class="text-lg font-bold text-blue-600" data-summary-total>{{ summary.total }}</span>
+            </div>
+            <p class="mt-3 text-xs text-gray-500">{{ translator.trans('checkout_summary_note') }}</p>
+            <button type="submit" data-submit class="mt-4 w-full bg-blue-600 text-white px-6 py-3 rounded-md font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-60">{{ translator.trans('checkout_place_order') }}</button>
+            <a href="/cart" class="block mt-3 text-center text-sm text-gray-600 hover:text-gray-900">{{ translator.trans('checkout_back_to_cart') }}</a>
+        </div>
+    </div>
+</form>
+
+<script src="/assets/js/geo-regions.js"></script>
+<script src="/assets/js/dest-directory.js"></script>
+<script src="/assets/js/phone-mask.js"></script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-checkout-form]');
+    if (!form) { return; }
+    var country = form.querySelector('[data-country]'), region = form.querySelector('[data-region]');   // absent when checkout does not ask for the country
+    var texts = {
+        choose: {{ translator.trans('geo_region_choose_country')|json_encode|raw }}, none: {{ translator.trans('checkout_region_none')|json_encode|raw }},
+        loading: {{ translator.trans('geo_region_loading')|json_encode|raw }}, error: {{ translator.trans('geo_region_error')|json_encode|raw }}
+    };
+    var tax = {{ translator.trans('checkout_tax_included_short')|json_encode|raw }}, deliveryLabel = {{ translator.trans('checkout_delivery')|json_encode|raw }};
+    var timer = null, serial = 0, busy = false;
+
+    function esc(s) { var d = document.createElement('div'); d.textContent = String(s); return d.innerHTML; }
+
+    function applyMethods(listSel, attr, visible, hidden) {
+        form.querySelectorAll(listSel + ' [data-' + attr + '-id]').forEach(function (box) {
+            var id = parseInt(box.getAttribute('data-' + attr + '-id'), 10);
+            var off = (visible && visible.indexOf(id) === -1) || hidden.indexOf(id) !== -1;
+            box.classList.toggle('hidden', off);
+            var radio = box.querySelector('input[type=radio]');
+            radio.disabled = off;
+            if (off && radio.checked) { radio.checked = false; toggleDest(); }
+        });
+    }
+
+    function toggleDest() {
+        var chosen = form.querySelector('input[name=delivery]:checked');
+        form.querySelectorAll('[data-dest-for]').forEach(function (box) {
+            var on = chosen && box.getAttribute('data-dest-for') === chosen.value;
+            box.classList.toggle('hidden', !on);
+            box.querySelectorAll('input').forEach(function (i) {
+                if (i.hasAttribute('data-dir-input')) { if (!on) { i.disabled = true; } else { i.disabled = false; syncDir(i); } return; }
+                i.disabled = !on;
+            });
+        });
+    }
+
+    function render(s) {
+        var html = '';
+        s.rows.forEach(function (r) {
+            html += '<div class="flex justify-between gap-3"><span class="text-gray-600">' + esc(r.label) + (r.included ? ' <span class="text-xs text-gray-400">(' + esc(tax) + ')</span>' : '') +
+                '</span><span class="font-medium' + (r.type === 'discount' ? ' text-green-700' : '') + '">' + esc(r.text) + '</span></div>';
+        });
+        if (s.delivery) {
+            html += '<div class="flex justify-between gap-3"><span class="text-gray-600">' + esc(deliveryLabel) + '</span><span class="font-medium">' + (s.delivery.known ? esc(s.delivery.text) + (s.delivery.note ? ' <span class="text-xs font-normal text-gray-400">(' + esc(s.delivery.note) + ')</span>' : '') : '—') + '</span></div>';
+        }
+        form.querySelector('[data-summary-rows]').innerHTML = html;
+        form.querySelector('[data-summary-total]').textContent = s.total;
+        var addrStar = form.querySelector('[data-address-star]');
+        if (addrStar) { addrStar.classList.toggle('hidden', !s.address_required); }
+        var star = form.querySelector('[data-region-star]');
+        if (star) { star.classList.toggle('hidden', !s.region_required); }
+        var pcWrap = form.querySelector('[data-postcode-wrap]');
+        if (pcWrap) {
+            pcWrap.classList.toggle('hidden', !s.postcode_required);
+            pcWrap.querySelector('input').disabled = !s.postcode_required;   // a hidden field is not sent
+        }
+        applyMethods('[data-delivery-list]', 'delivery', s.delivery_ids, s.hidden_delivery);
+        applyMethods('[data-payment-list]', 'payment', null, s.hidden_payment);
+        form.querySelector('[data-delivery-empty]').classList.toggle('hidden', s.delivery_ids.length > 0);
+        var box = document.getElementById('checkout-problems'), list = box.querySelector('[data-problems]');
+        list.innerHTML = s.problems.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('');
+        box.classList.toggle('hidden', s.problems.length === 0);
+    }
+
+    // The server recalculates everything (rules, tax, delivery); the page only shows the answer.
+    function refresh() {
+        var mine = ++serial;
+        var data = new FormData(form);
+        data.delete('checkout_token');
+        fetch('/checkout/summary', { method: 'POST', body: data, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+            .then(function (r) { if (!r.ok) { throw new Error('http ' + r.status); } return r.json(); })
+            .then(function (s) { if (mine === serial) { render(s); } })
+            .catch(function () { /* the summary stays as it was; the server checks everything again on submit */ });
+    }
+    function later() { clearTimeout(timer); timer = setTimeout(refresh, 250); }
+
+    if (country && region) {
+        GeoRegions.bind(country, region, { prefix: true, placeholder: {{ translator.trans('checkout_region_choose')|json_encode|raw }}, note: form.querySelector('[data-region-note]'), texts: texts });
+        country.addEventListener('change', function () { later(); });
+        region.addEventListener('change', later);
+    }
+    form.addEventListener('change', function (ev) {
+        if (ev.target.name === 'delivery') { toggleDest(); }
+        if (ev.target.name === 'delivery' || ev.target.name === 'payment' || (ev.target.name || '').indexOf('dest[') === 0) { later(); }
+    });
+    form.addEventListener('submit', function () {
+        var btn = form.querySelector('[data-submit]');
+        if (busy) { return; }
+        busy = true; btn.disabled = true;     // one click = one order (the server also uses a single-use token)
+        setTimeout(function () { busy = false; btn.disabled = false; }, 8000);
+    });
+    // the phone number follows the mask of the buyer's country (the chosen one, or the one the shop set)
+    var phone = form.querySelector('[data-phone]');
+    if (phone) {
+        var mask = PhoneMask.bind(phone, function () { return country ? country.value : phone.getAttribute('data-phone-country'); });
+        mask.update();
+        if (country) { country.addEventListener('change', function () { mask.update(); }); }
+    }
+    // a dependent list (warehouse) stays closed until its parent (city) is chosen
+    function syncDir(input) {
+        var root = input.closest('[data-dir]'), dep = root.getAttribute('data-depends');
+        if (!dep) { return; }
+        var parent = form.querySelector('[name="dest[' + dep + ']"][data-for="' + root.getAttribute('data-method') + '"]');
+        input.disabled = !parent || parent.value === '';
+    }
+    DestDirectory.init(form, {
+        type: {{ translator.trans('checkout_dir_type')|json_encode|raw }}, first: {{ translator.trans('checkout_dir_first')|json_encode|raw }},
+        loading: {{ translator.trans('checkout_dir_loading')|json_encode|raw }}, empty: {{ translator.trans('checkout_dir_empty')|json_encode|raw }},
+        error: {{ translator.trans('checkout_dir_error')|json_encode|raw }}
+    });
+    toggleDest();
+})();
+</script>
+{% endblock %}

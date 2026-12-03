@@ -1,0 +1,52 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{% macro err(e, params, field) %}{% if e[field] is defined %}{{ translator.trans(e[field], params[field]|default({})) }}{% endif %}{% endmacro %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% import _self as m %}
+{% set e = errors %}
+{% set action = method ? '/admin/settings/delivery/methods/' ~ method.id : '/admin/settings/delivery/methods' %}
+
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+{% if e is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<form method="POST" action="{{ action }}" class="max-w-3xl" novalidate>
+    {{ csrf.field()|raw }}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="method-title">
+        <h2 id="method-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('truck', 'w-5 h-5') }}</span>{{ translator.trans(method ? 'delivery_method_edit' : 'delivery_method_new') }}
+        </h2>
+        <div class="p-5">
+            {{ f.input('name', 'name', translator.trans('delivery_method_name'), values.name, m.err(e, params, 'name'),
+                {required: true, maxlength: limits.name, autocomplete: 'off'}, translator.trans('delivery_method_name_hint')) }}
+            {{ f.textarea('description', 'description', translator.trans('delivery_method_description'), values.description, m.err(e, params, 'description'),
+                {rows: 2, maxlength: limits.description}, translator.trans('delivery_method_description_hint')) }}
+            {{ f.select('carrier', 'carrier', translator.trans('delivery_method_carrier'), values.carrier, carriers, m.err(e, params, 'carrier'), translator.trans('delivery_method_carrier_hint')) }}
+            {{ f.textarea('pickup_address', 'pickup_address', translator.trans('delivery_method_pickup_address'), values.pickup_address, m.err(e, params, 'pickup_address'),
+                {rows: 2, maxlength: limits.address}, translator.trans('delivery_method_pickup_address_hint')) }}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+                {{ f.input('price', 'price', translator.trans('delivery_method_price'), values.price, m.err(e, params, 'price'),
+                    {inputmode: 'decimal', autocomplete: 'off', required: true}, translator.trans('delivery_method_price_hint'), currency.symbol) }}
+                {{ f.input('sort_order', 'sort_order', translator.trans('delivery_method_sort'), values.sort_order, m.err(e, params, 'sort_order'),
+                    {type: 'number', min: 0, max: limits.sort, step: 1, inputmode: 'numeric', required: true}, translator.trans('delivery_method_sort_hint')) }}
+            </div>
+            <label class="inline-flex items-center gap-2 text-sm text-slate-700 mb-6">
+                <input type="checkbox" name="is_enabled" value="1" class="rounded border-slate-300"{% if values.is_enabled %} checked{% endif %}>
+                {{ translator.trans('delivery_method_enabled') }}
+            </label>
+            <div class="flex flex-wrap gap-3">
+                <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+                <a href="/admin/settings/delivery" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+            </div>
+        </div>
+    </section>
+</form>
+{% endblock %}

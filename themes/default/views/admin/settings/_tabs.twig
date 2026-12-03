@@ -1,0 +1,12 @@
+{# Tabs of the settings pages. Add a tab here (key => [label key, url]) when a settings page is added. #}
+{% set tabs = {general: ['settings_tab_general', '/admin/settings/general'], delivery: ['settings_tab_delivery', '/admin/settings/delivery'], payment: ['settings_tab_payment', '/admin/settings/payment'], checkout: ['settings_tab_checkout', '/admin/settings/checkout'], media: ['settings_tab_media', '/admin/settings/media'], appearance: ['settings_tab_appearance', '/admin/settings/appearance'], integrations: ['settings_tab_integrations', '/admin/settings/integrations'], updates: ['settings_tab_updates', '/admin/settings/updates']} %}
+<nav class="mb-6 border-b border-slate-200" aria-label="{{ translator.trans('admin_menu_settings') }}">
+    <ul class="-mb-px flex flex-wrap gap-1">
+        {% for key, tab in tabs %}
+        <li>
+            <a href="{{ tab[1] }}"{% if key == active_tab %} aria-current="page"{% endif %}
+               class="inline-block px-4 py-2.5 text-sm font-medium border-b-2 {{ key == active_tab ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300' }}">{{ translator.trans(tab[0]) }}{% if key == 'updates' and update_available() %}<span class="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-800" data-update-badge title="{{ translator.trans('updates_tab_badge_title', {version: update_available()}) }}">{{ translator.trans('updates_tab_badge') }}</span>{% endif %}</a>
+        </li>
+        {% endfor %}
+    </ul>
+</nav>

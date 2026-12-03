@@ -1,0 +1,256 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% set btn = 'rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 ' %}
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+<div class="space-y-6 max-w-5xl">
+    {# 1. Installed version #}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="upd-version">
+        <h2 id="upd-version" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('settings', 'w-5 h-5') }}</span>{{ translator.trans('updates_current_title') }}
+        </h2>
+        <dl class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+            <div>
+                <dt class="text-xs text-slate-500">{{ translator.trans('updates_current_version') }}</dt>
+                <dd class="text-2xl font-bold text-slate-900" data-current-version>{{ current_version }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs text-slate-500">{{ translator.trans('updates_released_at') }}</dt>
+                <dd class="mt-1 text-slate-900">{{ released_at ?: translator.trans('updates_unknown') }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs text-slate-500">{{ translator.trans('updates_source_now') }}</dt>
+                <dd class="mt-1 text-slate-900" data-source-now>{{ translator.trans('updates_source_' ~ source) }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs text-slate-500">{{ translator.trans('updates_php') }}</dt>
+                <dd class="mt-1 text-slate-900">{{ php_version }}</dd>
+            </div>
+        </dl>
+        <ul class="flex flex-wrap gap-2 border-t border-slate-100 px-5 py-3 text-xs">
+            {% for ext, ok in extensions %}
+            <li class="rounded-full px-2.5 py-1 {{ ok ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800' }}">{{ translator.trans('updates_ext_' ~ ext) }}: {{ translator.trans(ok ? 'updates_ext_ok' : 'updates_ext_missing') }}</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    {# 2. Where updates come from #}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="upd-source">
+        <h2 id="upd-source" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('plugins', 'w-5 h-5') }}</span>{{ translator.trans('updates_source_title') }}
+        </h2>
+        <div class="p-5">
+            {% if config_problem %}
+            <div class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert" data-config-problem>{{ translator.trans(config_problem) }}</div>
+            {% endif %}
+            <dl class="grid gap-4 text-sm sm:grid-cols-2">
+                <div>
+                    <dt class="text-xs text-slate-500">{{ translator.trans('updates_source_now') }} <code class="text-slate-400">'source'</code></dt>
+                    <dd class="mt-1 font-semibold text-slate-900" data-source-config>{{ translator.trans('updates_source_' ~ source) }}</dd>
+                    <dd class="mt-1 text-xs text-slate-600">{{ translator.trans('updates_source_' ~ source ~ '_hint', {dir: local_dir}) }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500">{{ translator.trans('updates_server_url') }} <code class="text-slate-400">'server_url'</code></dt>
+                    <dd class="mt-1 break-all font-mono text-slate-900" data-server-config>{{ server_url }}</dd>
+                </div>
+                <div class="sm:col-span-2" data-trusted-keys>
+                    <dt class="text-xs text-slate-500">{{ translator.trans('updates_trusted_keys') }}</dt>
+                    {% if key_ids is not empty %}
+                    <dd class="mt-1 break-all font-mono text-xs text-slate-900" data-key-ids>{{ key_ids|join(', ') }}</dd>
+                    {% else %}
+                    <dd class="mt-1 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900" role="alert" data-no-keys>{{ translator.trans('updates_no_keys') }}</dd>
+                    {% endif %}
+                </div>
+            </dl>
+            <p class="mt-4 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600" data-config-note>{{ translator.trans('updates_config_note') }}</p>
+        </div>
+
+        {% if source == 'local' %}
+        <div class="border-t border-slate-200 p-5" data-local-box>
+            <h3 class="mb-1 text-sm font-semibold text-slate-900">{{ translator.trans('updates_local_title') }}</h3>
+            <p class="mb-3 text-xs text-slate-600">{{ translator.trans('updates_local_intro', {dir: local_dir}) }}</p>
+            {% if local_error %}
+            <p class="text-sm text-red-700" role="alert">{{ translator.trans(local_error) }}</p>
+            {% elseif local is empty %}
+            <p class="text-sm text-slate-500" data-local-empty>{{ translator.trans('updates_local_empty', {dir: local_dir}) }}</p>
+            {% else %}
+            <ul class="divide-y divide-slate-100 rounded-md border border-slate-200 text-sm">
+                {% for p in local %}
+                <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-local-package>
+                    <span class="font-medium text-slate-900 break-all">{{ p.file }}</span>
+                    <span class="text-slate-600">{{ translator.trans('updates_version_n', {version: p.version}) }}{% if p.released_at %} · {{ p.released_at }}{% endif %}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+        {% endif %}
+    </section>
+
+    {# 3. Update server: when checked, what was found #}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="upd-check">
+        <h2 id="upd-check" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span aria-hidden="true">🌐</span>{{ translator.trans(source == 'local' ? 'updates_check_title_local' : 'updates_check_title') }}
+        </h2>
+        <div class="p-5">
+            {% if source == 'remote' %}
+            <p class="mb-3 text-sm text-slate-600 break-all"><span class="text-slate-500">{{ translator.trans('updates_server_now') }}:</span> <span data-server-now>{{ server_url }}</span></p>
+            {% endif %}
+
+            <p class="mb-4 text-sm text-slate-700" data-checked>
+                {% if checked_at %}
+                {{ translator.trans('updates_checked_at', {time: locale.formatDateTime(checked_at)}) }}
+                {% else %}
+                {{ translator.trans('updates_never_checked') }}
+                {% endif %}
+            </p>
+
+            {% if last.status == 'error' %}
+            <div class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert" data-check-error>{{ translator.trans(last.error ?: 'updates_error_unreachable') }}</div>
+            {% elseif last.status == 'ok' and last.available is null %}
+            <div class="mb-4 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800" data-up-to-date>{{ translator.trans('updates_up_to_date', {version: current_version}) }}</div>
+            {% elseif last.status == 'ok' and last.available is not null %}
+            {% set rel = last.available %}
+            <div class="mb-4 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900" data-available>
+                <p class="font-semibold">{{ translator.trans('updates_available', {version: rel.version}) }}{% if rel.security %} <span class="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">{{ translator.trans('updates_security') }}</span>{% endif %}</p>
+                <p class="mt-1 text-xs text-blue-800">{% if rel.released_at %}{{ translator.trans('updates_released_on', {date: rel.released_at}) }} · {% endif %}{{ translator.trans('updates_min_php', {version: rel.min_php}) }}</p>
+                {% if rel.php_ok is defined and not rel.php_ok %}
+                <p class="mt-2 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900" role="alert">{{ translator.trans('updates_php_too_old', {required: rel.min_php, current: php_version}) }}</p>
+                {% endif %}
+                {% if changelog is not empty %}
+                <p class="mt-3 text-sm font-semibold text-blue-900">{{ translator.trans('updates_changelog') }}</p>
+                <ul class="mt-1 list-disc space-y-0.5 pl-5">
+                    {% for line in changelog %}<li>{{ line }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if install %}
+            <div class="mb-4 rounded-md border p-4 text-sm {{ install.phase in ['files_applied'] ? 'border-blue-200 bg-blue-50 text-blue-900' : 'border-red-300 bg-red-50 text-red-900' }}" data-install-state="{{ install.phase }}" data-running="{{ install.running ? '1' : '0' }}">
+                {% if install.running and install.phase in ['backup', 'applying'] %}
+                <p class="font-semibold">{{ translator.trans('updates_installing_title') }}</p>
+                <p class="mt-1">{{ translator.trans('updates_installing_text') }}</p>
+                {% elseif install.phase in ['backup', 'applying'] %}
+                <p class="font-semibold">{{ translator.trans('updates_interrupted_title') }}</p>
+                <p class="mt-1">{{ translator.trans('updates_interrupted_text', {version: install.to}) }}</p>
+                {% elseif install.phase == 'files_applied' %}
+                <p class="font-semibold">{{ translator.trans('updates_files_title', {version: install.to}) }}</p>
+                <p class="mt-1">{{ translator.trans('updates_files_text') }}</p>
+                {% elseif install.phase == 'migrations_failed' %}
+                <p class="font-semibold">{{ translator.trans('updates_migr_failed_title') }}</p>
+                <p class="mt-1">{{ translator.trans('updates_migr_failed_text') }}</p>
+                {% if install.detail %}<p class="mt-2 break-all rounded bg-white/70 px-2 py-1 font-mono text-xs" data-install-detail>{{ install.detail }}</p>{% endif %}
+                {% else %}
+                <p class="font-semibold">{{ translator.trans('updates_rbfail_title') }}</p>
+                <p class="mt-1">{{ translator.trans('updates_rbfail_text') }}</p>
+                {% endif %}
+                {% if install.id is defined %}
+                <p class="mt-2 text-xs break-all" data-install-backup>{{ translator.trans('updates_backup_files', {id: install.id}) }}{% if install.db_backup %}<br>{{ translator.trans('updates_backup_db', {file: install.db_backup}) }}{% endif %}</p>
+                {% endif %}
+                {% if install.modified is not empty %}
+                <p class="mt-2 text-xs" data-install-modified>{{ translator.trans('updates_modified_title', {count: install.modified|length}) }}: {{ install.modified|slice(0, 10)|join(', ') }}</p>
+                {% endif %}
+                {% if not install.running %}
+                <div class="mt-3 flex flex-wrap gap-2">
+                    {% if install.phase in ['files_applied', 'migrations_failed'] %}
+                    <form method="POST" action="/admin/settings/updates/finish" data-finish-form>
+                        {{ csrf.field()|raw }}
+                        <button type="submit" class="{{ btn }}bg-blue-600 text-white hover:bg-blue-700">{{ translator.trans(install.phase == 'files_applied' ? 'updates_finish' : 'updates_retry') }}</button>
+                    </form>
+                    {% endif %}
+                    <form method="POST" action="/admin/settings/updates/rollback" data-rollback-form data-confirm-submit="{{ translator.trans('updates_rollback_confirm') }}">
+                        {{ csrf.field()|raw }}
+                        <button type="submit" class="{{ btn }}border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">{{ translator.trans('updates_rollback') }}</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+            {% if install.phase == 'files_applied' and not install.running %}
+            <script nonce="{{ csp_nonce() }}">document.addEventListener('DOMContentLoaded', function () { var f = document.querySelector('[data-finish-form]'); if (f) { f.submit(); } });</script>
+            {% endif %}
+            {% endif %}
+
+            {% if not install and last.status == 'ok' and last.available is not null and (last.available.php_ok is not defined or last.available.php_ok) and (prepared is null or prepared.version != last.available.version) %}
+            <form method="POST" action="/admin/settings/updates/prepare" class="mb-4" data-prepare-form>
+                {{ csrf.field()|raw }}
+                <button type="submit" class="{{ btn }}bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center gap-2">{{ icons.icon('download', 'w-4 h-4') }}{{ translator.trans('updates_prepare') }}</button>
+                <p class="mt-2 text-xs text-slate-600">{{ translator.trans('updates_prepare_hint') }}</p>
+            </form>
+            {% endif %}
+
+            {% if prepared and not install %}
+            <div class="mb-4 rounded-md border p-4 text-sm {{ prepared.ok ? 'border-green-200 bg-green-50 text-green-900' : 'border-amber-300 bg-amber-50 text-amber-900' }}" data-prepared>
+                <p class="font-semibold">{{ translator.trans('updates_prepared_title', {version: prepared.version}) }}</p>
+                <p class="mt-1 text-xs">{{ translator.trans('updates_prepared_info', {key: prepared.key_id, files: prepared.counts.total, size: (prepared.size / 1048576)|number_format(2, '.', '')}) }}</p>
+                <p class="mt-1 text-xs" data-prepared-counts>{{ translator.trans('updates_prepared_counts', {new: prepared.counts.new, changed: prepared.counts.changed, unchanged: prepared.counts.unchanged, removed: prepared.counts.removed}) }}</p>
+                <p class="mt-1 text-xs">{{ translator.trans('updates_prepared_at', {time: locale.formatDateTime(prepared.verified_at)}) }}</p>
+                {% if prepared.plugins is defined and prepared.plugins is not empty %}
+                <div class="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-amber-900" data-plugin-warnings>
+                    <p class="font-semibold">{{ translator.trans('updates_plugins_title') }}</p>
+                    <ul class="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                        {% for plugin in prepared.plugins %}
+                        <li data-plugin="{{ plugin.slug }}">{{ translator.trans('updates_plugin_item', {name: plugin.name, version: plugin.version, min: plugin.min}) }} ({{ translator.trans(plugin.enabled ? 'updates_plugin_enabled' : 'updates_plugin_disabled') }})</li>
+                        {% endfor %}
+                    </ul>
+                    <p class="mt-2 text-xs">{{ translator.trans('updates_plugins_hint') }}</p>
+                </div>
+                {% endif %}
+                <ul class="mt-3 space-y-1" data-preflight>
+                    {% for c in prepared.checks %}
+                    <li class="flex gap-2" data-check="{{ c.id }}" data-ok="{{ c.ok ? '1' : '0' }}">
+                        <span class="font-bold {{ c.ok ? 'text-green-700' : 'text-red-700' }}" aria-hidden="true">{{ c.ok ? '✓' : '✗' }}</span>
+                        <span>{{ translator.trans('updates_pf_' ~ c.id) }}{% if c.detail %} <span class="text-xs opacity-80 break-all">({{ c.detail }})</span>{% endif %}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% if not prepared.ok %}<p class="mt-3 text-xs font-medium" role="alert" data-prepared-blocked>{{ translator.trans('updates_prepared_blocked') }}</p>{% endif %}
+                {% if prepared.ok and not install %}
+                <form method="POST" action="/admin/settings/updates/install" class="mt-4" data-install-form data-confirm-submit="{{ translator.trans('updates_install_confirm', {version: prepared.version}) }}">
+                    {{ csrf.field()|raw }}
+                    <button type="submit" class="{{ btn }}bg-green-600 text-white hover:bg-green-700 inline-flex items-center gap-2">{{ icons.icon('download', 'w-4 h-4') }}{{ translator.trans('updates_install') }}</button>
+                    <p class="mt-2 text-xs">{{ translator.trans('updates_install_hint') }}</p>
+                </form>
+                {% endif %}
+                <form method="POST" action="/admin/settings/updates/discard" class="mt-3">
+                    {{ csrf.field()|raw }}
+                    <button type="submit" class="{{ btn }}border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">{{ translator.trans('updates_discard') }}</button>
+                </form>
+            </div>
+            {% endif %}
+
+            <form method="POST" action="/admin/settings/updates/check">
+                {{ csrf.field()|raw }}
+                <button type="submit" class="{{ btn }}bg-slate-800 text-white hover:bg-slate-900 inline-flex items-center gap-2">{{ icons.icon('search', 'w-4 h-4') }}{{ translator.trans('updates_check') }}</button>
+            </form>
+        </div>
+    </section>
+    {% if log %}
+    <section class="mt-6 bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="upd-log" data-update-log>
+        <h2 id="upd-log" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('updates_log_title') }}</h2>
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                    <tr><th class="px-5 py-2">{{ translator.trans('updates_log_time') }}</th><th class="px-3 py-2">{{ translator.trans('updates_log_versions') }}</th><th class="px-3 py-2">{{ translator.trans('updates_log_status') }}</th><th class="px-3 py-2">{{ translator.trans('updates_log_files') }}</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for row in log %}
+                    <tr data-log-row="{{ row.status }}">
+                        <td class="px-5 py-2 whitespace-nowrap">{{ locale.formatDateTime(row.finished_at) }}</td>
+                        <td class="px-3 py-2 whitespace-nowrap">{{ row.from_version }} → {{ row.to_version }}</td>
+                        <td class="px-3 py-2">{{ translator.trans('updates_log_' ~ row.status) }}</td>
+                        <td class="px-3 py-2 text-xs text-slate-600">{{ translator.trans('updates_log_files_text', {new: row.files_new, changed: row.files_changed, removed: row.files_removed, migrations: row.migrations}) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

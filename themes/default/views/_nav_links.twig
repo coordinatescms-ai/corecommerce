@@ -1,0 +1,22 @@
+{# Main navigation links. mobile=true renders them as a vertical list for the hamburger panel. #}
+{% import '_icons.twig' as icons %}
+{% set link = mobile ? 'flex items-center gap-3 px-3 py-3 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                     : 'inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900' %}
+{% set ic = mobile ? 'w-5 h-5' : 'w-4 h-4' %}
+<a href="/categories" class="{{ link }}">{{ icons.icon('grid', ic) }}<span>{{ translator.trans('categories') }}</span></a>
+<a href="/cart" class="{{ link }}">{{ icons.icon('cart', ic) }}<span>{{ translator.trans('cart') }}</span>{% include '_cart_badge.twig' %}</a>
+<a href="/wishlist" class="{{ link }}">{{ icons.icon('heart', ic) }}<span>{{ translator.trans('wishlist_nav') }}</span>{% include '_wishlist_badge.twig' %}</a>
+<a href="/compare" class="{{ link }}">{{ icons.icon('compare', ic) }}<span>{{ translator.trans('compare_nav') }}</span>{% include '_compare_badge.twig' %}</a>
+{% if auth.check() %}
+    <a href="/profile" class="{{ link }}">{{ icons.icon('user', ic) }}<span>{{ translator.trans('profile') }}</span></a>
+    {% if admin.check() %}
+    <a href="/admin" class="{{ link }}">{{ icons.icon('shield', ic) }}<span>{{ translator.trans('admin_panel') }}</span></a>
+    {% endif %}
+    <form method="POST" action="/logout" class="{{ mobile ? 'block' : 'inline' }}">
+        {{ csrf.field()|raw }}
+        <button type="submit" class="{{ link }}{% if mobile %} w-full text-left{% endif %}">{{ icons.icon('logout', ic) }}<span>{{ translator.trans('logout') }}</span></button>
+    </form>
+{% else %}
+    <a href="/login" class="{{ link }}">{{ icons.icon('login', ic) }}<span>{{ translator.trans('login') }}</span></a>
+    <a href="/register" class="{{ mobile ? 'flex items-center justify-center gap-2 px-3 py-3 rounded-md text-base font-medium bg-blue-600 text-white hover:bg-blue-700 mt-1' : 'inline-flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700' }}">{{ icons.icon('user-plus', ic) }}<span>{{ translator.trans('register') }}</span></a>
+{% endif %}

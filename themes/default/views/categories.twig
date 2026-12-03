@@ -1,0 +1,104 @@
+{% extends 'catalog_layout.twig' %}
+
+{% block catalog_content %}
+<nav class="mb-4 text-sm text-gray-600" aria-label="{{ translator.trans('breadcrumbs') }}">
+    <a href="/" class="hover:text-blue-600">{{ translator.trans('home') }}</a>
+    <span class="mx-1">/</span>
+    <span class="text-gray-900">{{ translator.trans('categories') }}</span>
+</nav>
+
+<h1 class="mb-8 text-3xl font-bold text-gray-900">{{ translator.trans('categories') }}</h1>
+
+{% if blocks.enabled('categories.category_list') %}
+{% if cards is empty %}
+<p class="text-gray-600">{{ translator.trans('no_categories') }}</p>
+{% else %}
+{% include '_category_cards.twig' with {cards: cards} only %}
+{% endif %}
+{% endif %}
+
+{% if blocks.enabled('categories.catalog') %}
+<section class="mt-12" aria-label="{{ blocks.title('categories.catalog') }}">
+    <h2 class="mb-4 text-2xl font-bold text-gray-900">{{ blocks.title('categories.catalog') }}</h2>
+    {% if product_cards is empty %}
+    <p class="rounded-lg border border-gray-200 bg-white p-6 text-center text-gray-600">{{ translator.trans('no_products') }}</p>
+    {% else %}
+<section aria-label="{{ blocks.title('categories.catalog') }}" data-catalog>
+    
+    <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 {{ catalog_columns == 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3' }}" data-catalog-grid>
+        {% include '_product_grid_items.twig' %}
+    </div>
+
+    {% if pagination.pages > 1 %}
+    <div class="mt-8 text-center" data-catalog-more-box>
+        <p class="mb-3 text-sm text-gray-600" data-catalog-counter aria-live="polite">{{ translator.trans('catalog_shown', {shown: shown, total: total}) }}</p>
+        {% if pagination.next %}
+        <a href="{{ pagination.next }}" rel="next" data-catalog-more data-label="{{ translator.trans('catalog_show_more') }}" data-loading="{{ translator.trans('catalog_loading') }}" data-error="{{ translator.trans('catalog_load_error') }}" data-counter="{{ translator.trans('catalog_shown', {shown: ':shown', total: ':total'}) }}"
+           class="inline-flex items-center justify-center gap-2 rounded-md border border-blue-600 bg-white px-8 py-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 aria-disabled:cursor-wait aria-disabled:opacity-60">{{ translator.trans('catalog_show_more') }}</a>
+        {% endif %}
+    </div>
+    {# Without JavaScript the button above is an ordinary link to the next page; the page numbers help there and for search engines. #}
+    <noscript>
+    <nav class="mt-6 flex flex-wrap items-center justify-center gap-2 text-sm" aria-label="{{ translator.trans('pagination') }}">
+        {% if pagination.prev %}<a href="{{ pagination.prev }}" rel="prev" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50">{{ translator.trans('previous') }}</a>{% endif %}
+        {% set last = 0 %}
+        {% for link in pagination.links %}
+        {% if link.page - last > 1 %}<span class="px-1 text-gray-400" aria-hidden="true">&hellip;</span>{% endif %}
+        {% if link.current %}
+        <span class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white" aria-current="page">{{ link.page }}</span>
+        {% else %}
+        <a href="{{ link.url }}" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50">{{ link.page }}</a>
+        {% endif %}
+        {% set last = link.page %}
+        {% endfor %}
+        {% if pagination.next %}<a href="{{ pagination.next }}" rel="next" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50">{{ translator.trans('next') }}</a>{% endif %}
+    </nav>
+    </noscript>
+    {% endif %}
+</section>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var link = document.querySelector('[data-catalog-more]');
+    var grid = document.querySelector('[data-catalog-grid]');
+    if (!link || !grid || !window.fetch) { return; }
+    var counter = document.querySelector('[data-catalog-counter]');
+    var box = document.querySelector('[data-catalog-more-box]');
+    var busy = false;
+    function setBusy(on) {
+        busy = on;
+        if (on) { link.setAttribute('aria-disabled', 'true'); link.setAttribute('aria-busy', 'true'); link.textContent = link.dataset.loading; }
+        else { link.removeAttribute('aria-disabled'); link.removeAttribute('aria-busy'); link.textContent = link.dataset.label; }
+    }
+    function showError() {
+        var p = box.querySelector('[data-catalog-error]');
+        if (!p) { p = document.createElement('p'); p.setAttribute('data-catalog-error', ''); p.setAttribute('role', 'alert'); p.className = 'mb-3 text-sm text-red-700'; box.insertBefore(p, link); }
+        p.textContent = link.dataset.error;
+    }
+    link.addEventListener('click', function (event) {
+        event.preventDefault();
+        if (busy) { return; }
+        setBusy(true);
+        var old = box.querySelector('[data-catalog-error]'); if (old) { old.remove(); }
+        fetch(link.getAttribute('href'), { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+            .then(function (r) { if (!r.ok) { throw new Error('http'); } return r.json(); })
+            .then(function (data) {
+                if (!data.ok) { throw new Error('data'); }
+                var before = grid.children.length;
+                grid.insertAdjacentHTML('beforeend', data.html);
+                counter.textContent = link.dataset.counter.replace(':shown', data.shown).replace(':total', data.total);
+                if (data.next) { link.setAttribute('href', data.next); setBusy(false); }
+                else { link.remove(); }
+                var first = grid.children[before]; // the keyboard user continues from the first new card
+                var a = first ? first.querySelector('a[href]') : null; if (a) { a.focus({ preventScroll: false }); }
+            })
+            .catch(function () { setBusy(false); showError(); });
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ translator.trans(list ? 'list_edit' : 'list_add') }}{% endblock %}
+
+{% macro err(errors, params, key, translator) %}
+{% if errors[key] is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(errors[key], params[key]|default({})) }}</p>{% endif %}
+{% endmacro %}
+
+{% block content %}
+{% import _self as f %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans(list ? 'list_edit' : 'list_add') }}</h1>
+    <a href="{{ back_url }}" class="text-sm text-slate-600 hover:text-slate-900">&larr; {{ translator.trans('banner_back') }}</a>
+</div>
+
+<form method="POST" novalidate class="max-w-3xl space-y-6" data-list-edit data-search-url="/admin/settings/appearance/lists/search"
+      action="{{ list ? '/admin/settings/appearance/lists/' ~ list.id : '/admin/settings/appearance/lists' }}">
+    {{ csrf.field()|raw }}
+    {% if errors is not empty %}<div class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}{% if errors.form is defined %} {{ translator.trans(errors.form, params.form|default({})) }}{% endif %}</div>{% endif %}
+
+    <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-1 text-lg font-semibold text-slate-900">{{ translator.trans('list_heading') }}</h2>
+        <p class="mb-4 text-sm text-slate-600">{{ translator.trans('list_heading_hint') }}</p>
+        {{ f.err(errors, params, 'title', translator) }}
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {% for code, label in locales %}
+            <div>
+                <label for="list-title-{{ code }}" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">{{ label }}</label>
+                <input id="list-title-{{ code }}" name="title[{{ code }}]" type="text" maxlength="{{ title_max }}" value="{{ values.titles[code]|default('') }}" class="block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ errors['title.' ~ code] is defined or errors.title is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                {{ f.err(errors, params, 'title.' ~ code, translator) }}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-1 text-lg font-semibold text-slate-900">{{ translator.trans('list_skus') }}</h2>
+        <p class="mb-4 text-sm text-slate-600">{{ translator.trans('list_skus_hint', {max: max_items}) }}</p>
+        <div class="relative mb-3">
+            <label for="list-search" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('list_search') }}</label>
+            <input id="list-search" type="search" autocomplete="off" data-search maxlength="80" placeholder="{{ translator.trans('list_search_placeholder') }}" class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" aria-controls="list-search-results">
+            <ul id="list-search-results" data-results class="absolute z-10 mt-1 hidden max-h-64 w-full overflow-auto rounded-md border border-slate-200 bg-white shadow-lg" role="listbox"></ul>
+            <p class="mt-1 hidden text-xs text-slate-500" data-empty>{{ translator.trans('list_search_empty') }}</p>
+        </div>
+        <label for="list-skus" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('list_skus_field') }}</label>
+        <textarea id="list-skus" name="skus" rows="8" data-skus spellcheck="false" autocomplete="off" class="block w-full rounded-md border px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 {{ errors.skus is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}" aria-invalid="{{ errors.skus is defined ? 'true' : 'false' }}">{{ values.skus }}</textarea>
+        {{ f.err(errors, params, 'skus', translator) }}
+        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('list_skus_note') }}</p>
+    </section>
+
+    <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-[10rem_1fr] md:items-end">
+            <div>
+                <label for="list-sort" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('banner_priority') }}</label>
+                <input id="list-sort" name="sort" type="number" min="0" max="9999" value="{{ values.sort }}" class="block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ errors.sort is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                {{ f.err(errors, params, 'sort', translator) }}
+            </div>
+            <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-800">
+                <input type="checkbox" name="enabled" value="1" class="rounded border-slate-300"{% if values.enabled %} checked{% endif %}> {{ translator.trans('list_enabled') }}
+            </label>
+        </div>
+    </section>
+
+    <div class="flex gap-3">
+        <button type="submit" class="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        <a href="{{ back_url }}" class="rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+    </div>
+</form>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-list-edit]');
+    if (!form) return;
+    var input = form.querySelector('[data-search]'), box = form.querySelector('[data-results]'), empty = form.querySelector('[data-empty]'), area = form.querySelector('[data-skus]');
+    var timer = null, seq = 0;
+    function typed() { return area.value.split(/[\s,;]+/).filter(Boolean).map(function (s) { return s.toLowerCase(); }); }
+    function hide() { box.classList.add('hidden'); box.textContent = ''; }
+    input.addEventListener('input', function () {
+        clearTimeout(timer); var q = input.value.trim(); empty.classList.add('hidden');
+        if (q.length < 2) { hide(); return; }
+        timer = setTimeout(function () {
+            var mine = ++seq;
+            fetch(form.dataset.searchUrl + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+                .then(function (data) {
+                    if (mine !== seq) return;
+                    box.textContent = ''; var items = data.items || [];
+                    empty.classList.toggle('hidden', items.length > 0);
+                    items.forEach(function (it) {
+                        var li = document.createElement('li'); li.setAttribute('role', 'option');
+                        var b = document.createElement('button'); b.type = 'button';
+                        b.className = 'flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none';
+                        var name = document.createElement('span'); name.className = 'min-w-0 break-words text-slate-800'; name.textContent = it.name;
+                        var sku = document.createElement('span'); sku.className = 'shrink-0 font-mono text-xs text-slate-500'; sku.textContent = it.sku + (it.stock > 0 ? '' : ' · 0');
+                        b.appendChild(name); b.appendChild(sku);
+                        b.addEventListener('click', function () {
+                            if (typed().indexOf(it.sku.toLowerCase()) === -1) { area.value = (area.value.trim() ? area.value.replace(/\s+$/, '') + '\n' : '') + it.sku + '\n'; }
+                            input.value = ''; hide(); input.focus();
+                        });
+                        li.appendChild(b); box.appendChild(li);
+                    });
+                    box.classList.toggle('hidden', items.length === 0);
+                }).catch(hide);
+        }, 250);
+    });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+    document.addEventListener('click', function (e) { if (!e.target.closest('#list-search-results') && e.target !== input) hide(); });
+})();
+</script>
+{% endblock %}

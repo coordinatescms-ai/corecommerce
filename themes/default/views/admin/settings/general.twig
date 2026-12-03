@@ -1,0 +1,430 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{# Translated error of a field (empty when none). #}
+{% macro err(e, params, field) %}{% if e[field] is defined %}{{ translator.trans(e[field], params[field]|default({})) }}{% endif %}{% endmacro %}
+
+{# Upload field: current file preview, "remove" checkbox, file input, hint (format, size, dimensions) and error. #}
+{% macro file(field, label, value, error, hint, rule, remove_label) %}
+{% set size_text = translator.trans('error_general_file_size', {size: rule.max_kb}) %}
+<div class="mb-6 last:mb-0" data-file-field>
+    <label for="{{ field }}" class="block text-sm font-medium text-slate-700 mb-1">{{ label }}</label>
+    <div class="mb-3 flex flex-wrap items-center gap-4{% if not value %} hidden{% endif %}" data-file-current>
+        <span class="inline-flex h-20 w-32 items-center justify-center rounded-md border border-slate-200 bg-[repeating-conic-gradient(#e2e8f0_0%_25%,#fff_0%_50%)] bg-[length:16px_16px]">
+            <img{% if value %} src="/uploads/{{ value }}"{% endif %} alt="" class="max-h-full max-w-full object-contain" data-file-preview>
+        </span>
+        {% if value %}
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="remove_{{ field }}" value="1" class="rounded border-slate-300">
+            {{ remove_label }}
+        </label>
+        {% endif %}
+    </div>
+    <input id="{{ field }}" name="{{ field }}" type="file" accept="{{ rule.accept }}" aria-describedby="{{ field }}-hint {{ field }}-error"
+           data-max="{{ rule.max_bytes }}" data-extensions="{{ rule.extensions }}"
+           data-msg-size="{{ size_text }}" data-msg-type="{{ translator.trans('error_general_file_type', {formats: rule.formats}) }}"
+           class="block w-full rounded-md border bg-white text-sm text-slate-600 file:mr-4 file:border-0 file:bg-slate-100 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200 {{ error ? 'border-red-500' : 'border-slate-300' }}">
+    <p id="{{ field }}-hint" class="mt-1 text-xs text-slate-500">{{ hint }}</p>
+    <p id="{{ field }}-error" class="mt-1 text-sm text-red-600{% if not error %} hidden{% endif %}" role="alert">{{ error }}</p>
+</div>
+{% endmacro %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% import _self as g %}
+{% set e = errors %}
+{% import _self as m %}
+
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+{% if e is not empty or loc_errors is not empty or contacts_errors is not empty or mail_errors is not empty or seo_errors is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<div class="space-y-6 max-w-5xl">
+    <form id="general-form" method="POST" action="/admin/settings/general" enctype="multipart/form-data" novalidate data-general-form>
+        {{ csrf.field()|raw }}
+
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="general-basic">
+            <h2 id="general-basic" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('store', 'w-5 h-5') }}</span>{{ translator.trans('general_basic') }}
+            </h2>
+            <div class="p-5">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.input('store_name', 'store_name', translator.trans('general_store_name'), values.store_name, m.err(e, params, 'store_name'),
+                        {required: true, maxlength: limits.name, autocomplete: 'off'}, translator.trans('general_store_name_hint')) }}
+                    {{ f.input('legal_name', 'legal_name', translator.trans('general_legal_name'), values.legal_name, m.err(e, params, 'legal_name'),
+                        {maxlength: limits.legal_name, autocomplete: 'off'}, translator.trans('general_legal_name_hint')) }}
+                </div>
+                {{ f.input('site_url', 'site_url', translator.trans('general_site_url'), values.site_url, m.err(e, params, 'site_url'),
+                    {maxlength: limits.site_url, autocomplete: 'off', inputmode: 'url', placeholder: 'https://example.com'}, translator.trans('general_site_url_hint')) }}
+                {{ f.input('slogan', 'slogan', translator.trans('general_slogan'), values.slogan, m.err(e, params, 'slogan'),
+                    {maxlength: limits.slogan, autocomplete: 'off'}, translator.trans('general_slogan_hint')) }}
+                {{ f.input('copyright', 'copyright', translator.trans('general_copyright'), values.copyright, m.err(e, params, 'copyright'),
+                    {maxlength: limits.copyright, autocomplete: 'off', placeholder: translator.trans('general_copyright_placeholder')}, translator.trans('general_copyright_hint')) }}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.input('phone_mask', 'phone_mask', translator.trans('general_phone_mask'), values.phone_mask, m.err(e, params, 'phone_mask'),
+                        {maxlength: limits.phone_mask, autocomplete: 'off', inputmode: 'text', placeholder: '+38 (###) ###-##-##'}, translator.trans('general_phone_mask_hint')) }}
+                </div>
+                {{ f.textarea('maintenance_message', 'maintenance_message', translator.trans('general_maintenance_message'), values.maintenance_message, m.err(e, params, 'maintenance_message'),
+                    {rows: 3, maxlength: limits.maintenance_message}, translator.trans('general_maintenance_message_hint')) }}
+                {{ f.textarea('phone_masks', 'phone_masks', translator.trans('general_phone_masks'), values.phone_masks, m.err(e, params, 'phone_masks'),
+                    {rows: 5, spellcheck: 'false', autocomplete: 'off', placeholder: 'PL=+48 ### ### ###' ~ "\n" ~ 'DE=+49 #### #######'}, translator.trans('general_phone_masks_hint')) }}
+
+                <div class="mt-8 pt-6 border-t border-slate-200">
+                    <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('general_icons') }}</h3>
+                    <p class="text-xs text-slate-500 mt-1 mb-5">{{ translator.trans('general_icons_intro') }}</p>
+                    {{ g.file('favicon', translator.trans('general_favicon'), values.favicon, m.err(e, params, 'favicon'), translator.trans('general_favicon_hint', {size: files.favicon.max_kb}), files.favicon, translator.trans('general_file_remove')) }}
+                    {{ g.file('apple_touch_icon', translator.trans('general_apple_touch_icon'), values.apple_touch_icon, m.err(e, params, 'apple_touch_icon'), translator.trans('general_apple_touch_icon_hint', {size: files.apple_touch_icon.max_kb}), files.apple_touch_icon, translator.trans('general_file_remove')) }}
+                    {{ g.file('android_icon_192', translator.trans('general_android_icon_192'), values.android_icon_192, m.err(e, params, 'android_icon_192'), translator.trans('general_android_icon_192_hint', {size: files.android_icon_192.max_kb}), files.android_icon_192, translator.trans('general_file_remove')) }}
+                    {{ g.file('android_icon_512', translator.trans('general_android_icon_512'), values.android_icon_512, m.err(e, params, 'android_icon_512'), translator.trans('general_android_icon_512_hint', {size: files.android_icon_512.max_kb}), files.android_icon_512, translator.trans('general_file_remove')) }}
+                </div>
+
+                <div class="mt-8 pt-6 border-t border-slate-200">
+                    <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('general_logo_section') }}</h3>
+                    <p class="text-xs text-slate-500 mt-1 mb-5">{{ translator.trans('general_logo_intro') }}</p>
+                    {{ g.file('logo', translator.trans('general_logo'), values.logo, m.err(e, params, 'logo'), translator.trans('general_logo_hint', {size: files.logo.max_kb}), files.logo, translator.trans('general_file_remove')) }}
+                </div>
+
+                <div class="mt-8 pt-6 border-t border-slate-200">
+                    <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('general_og_section') }}</h3>
+                    <p class="text-xs text-slate-500 mt-1 mb-5">{{ translator.trans('general_og_intro') }}</p>
+                    {{ g.file('og_image', translator.trans('general_og_image'), values.og_image, m.err(e, params, 'og_image'), translator.trans('general_og_image_hint', {size: files.og_image.max_kb}), files.og_image, translator.trans('general_file_remove')) }}
+                </div>
+
+                <div class="mt-8">
+                    <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+                </div>
+            </div>
+        </section>
+    </form>
+
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="general-currency" data-currency-section
+                 data-symbol="{{ currency_now.symbol }}" data-label-rate="{{ translator.trans('currency_rate_label', {from: '%f', to: '%t'}) }}">
+            <h2 id="general-currency" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('coins', 'w-5 h-5') }}</span>{{ translator.trans('currency_section') }}
+            </h2>
+            <div class="p-5">
+                <p class="text-sm text-slate-700">{{ translator.trans('currency_now') }}: <strong class="font-semibold text-slate-900">{{ currency_now.code }} — {{ currency_now.name }} ({{ currency_now.symbol }})</strong></p>
+
+                <div class="mt-6">
+                    <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('currency_format') }}</h3>
+                    <p class="text-xs text-slate-500 mt-1 mb-5">{{ translator.trans('currency_format_hint') }}</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+                        {{ f.select('currency_position', 'currency_position', translator.trans('currency_position'), values.currency_position, currency_positions, m.err(e, params, 'currency_position'), '', {form: 'general-form'}) }}
+                        {{ f.select('currency_decimal', 'currency_decimal', translator.trans('currency_decimal'), values.currency_decimal, currency_decimals, m.err(e, params, 'currency_decimal'), '', {form: 'general-form'}) }}
+                        {{ f.select('currency_thousands', 'currency_thousands', translator.trans('currency_thousands'), values.currency_thousands, currency_thousands, m.err(e, params, 'currency_thousands'), '', {form: 'general-form'}) }}
+                        {{ f.select('currency_decimals', 'currency_decimals', translator.trans('currency_digits'), values.currency_decimals, currency_digits, m.err(e, params, 'currency_decimals'), '', {form: 'general-form'}) }}
+                        <div class="mb-5 flex items-end">
+                            <label class="inline-flex items-center gap-2 text-sm text-slate-700 pb-2">
+                                <input type="checkbox" name="currency_space" value="1" form="general-form" class="rounded border-slate-300"{% if values.currency_space %} checked{% endif %}>
+                                {{ translator.trans('currency_space') }}
+                            </label>
+                        </div>
+                    </div>
+                    <p class="text-sm text-slate-600">{{ translator.trans('currency_example') }}: <strong class="font-semibold text-slate-900" data-currency-example>{{ currency.format(1234567.89) }}</strong></p>
+                </div>
+
+                <div class="mt-8 pt-6 border-t border-slate-200">
+                    <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('currency_switch') }}</h3>
+                    {% if currency_targets is empty %}
+                    <p class="text-sm text-slate-500 mt-2">{{ translator.trans('currency_switch_empty') }}</p>
+                    {% else %}
+                    <form method="POST" action="/admin/settings/general/currency" novalidate data-switch-form class="mt-3">
+                        {{ csrf.field()|raw }}
+                        <p class="text-xs text-slate-500 mb-5">{{ translator.trans('currency_switch_hint') }}</p>
+                        {% set to_options = [{value: '', label: translator.trans('currency_switch_none')}]|merge(currency_targets) %}
+                        {{ f.select('switch_to', 'to', translator.trans('currency_switch_to'), switch.to, to_options, m.err(switch_errors, {}, 'to'), '') }}
+
+                        <div class="mb-5">
+                            <label class="inline-flex items-start gap-2 text-sm text-slate-700">
+                                <input type="checkbox" name="no_convert" value="1" class="mt-0.5 rounded border-slate-300" data-switch-no-convert{% if switch.no_convert %} checked{% endif %}>
+                                <span class="font-medium">{{ translator.trans('currency_no_convert') }}<span class="block text-xs font-normal text-slate-500">{{ translator.trans('currency_no_convert_hint') }}</span></span>
+                            </label>
+                        </div>
+
+                        <div data-switch-convert class="mb-5 rounded-md border border-slate-200 bg-slate-50 p-4{% if switch.no_convert %} hidden{% endif %}">
+                            <p class="text-sm font-medium text-slate-700 mb-3">{{ translator.trans('currency_convert_title') }}</p>
+                            <div class="flex flex-wrap gap-x-6 gap-y-2 mb-4">
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="source" value="manual" class="border-slate-300" data-switch-source{% if switch.source == 'manual' %} checked{% endif %}>{{ translator.trans('currency_source_manual') }}</label>
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="source" value="api" class="border-slate-300" data-switch-source{% if switch.source == 'api' %} checked{% endif %}>{{ translator.trans('currency_source_api') }}</label>
+                            </div>
+
+                            <div data-switch-manual{% if switch.source != 'manual' %} class="hidden"{% endif %}>
+                                {{ f.input('switch_rate', 'rate', translator.trans('currency_rate_label', {from: currency_now.code, to: switch.to|default('…')}), switch.rate, m.err(switch_errors, {}, 'rate'), {inputmode: 'decimal', autocomplete: 'off', maxlength: 21}, translator.trans('currency_rate_hint')) }}
+                            </div>
+
+                            <div data-switch-api{% if switch.source != 'api' %} class="hidden"{% endif %}>
+                                {{ f.input('switch_api_url', 'api_url', translator.trans('currency_api_url'), switch.api_url, m.err(switch_errors, {}, 'api_url'), {type: 'url', inputmode: 'url', autocomplete: 'off', maxlength: 500, placeholder: 'https://example.com/rate?from={from}&to={to}'}, translator.trans('currency_api_url_hint')) }}
+                                {{ f.input('switch_api_path', 'api_path', translator.trans('currency_api_path'), switch.api_path, '', {autocomplete: 'off', maxlength: 100, placeholder: '0.rate'}, translator.trans('currency_api_path_hint')) }}
+                                <label class="inline-flex items-start gap-2 text-sm text-slate-700">
+                                    <input type="checkbox" name="api_invert" value="1" class="mt-0.5 rounded border-slate-300"{% if switch.api_invert %} checked{% endif %}>
+                                    <span>{{ translator.trans('currency_api_invert') }}<span class="block text-xs text-slate-500">{{ translator.trans('currency_api_invert_hint') }}</span></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('currency_switch_button') }}</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" id="general-localization" aria-labelledby="general-localization-title">
+            <h2 id="general-localization-title" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('general_localization') }}</h2>
+            <form method="POST" action="/admin/settings/general/localization" novalidate class="p-5">
+                {{ csrf.field()|raw }}
+                {% set le = loc_errors %}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.select('default_locale', 'default_locale', translator.trans('localization_default_locale'), loc_values.default_locale, locale_options, m.err(le, {}, 'default_locale'), translator.trans('localization_default_locale_hint')) }}
+                    {{ f.select('timezone', 'timezone', translator.trans('localization_timezone'), loc_values.timezone, timezone_options, m.err(le, {}, 'timezone'), translator.trans('localization_timezone_hint')) }}
+                </div>
+                <fieldset class="mb-5">
+                    <legend class="block text-sm font-medium text-slate-700 mb-2">{{ translator.trans('localization_locales') }}</legend>
+                    <div class="flex flex-wrap gap-x-6 gap-y-2">
+                        {% for option in locale_options %}
+                        <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                            <input type="checkbox" name="locales[]" value="{{ option.value }}" class="rounded border-slate-300"{% if option.value in loc_values.locales %} checked{% endif %}>
+                            {{ option.label }}
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <p class="mt-1 text-xs text-slate-500">{{ translator.trans('localization_locales_hint') }}</p>
+                    {% if le.locales is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(le.locales) }}</p>{% endif %}
+                </fieldset>
+                <label class="inline-flex items-start gap-2 text-sm text-slate-700 mb-6">
+                    <input type="checkbox" name="locale_admin_only" value="1" class="mt-0.5 rounded border-slate-300"{% if loc_values.admin_only %} checked{% endif %}>
+                    <span>{{ translator.trans('localization_admin_only') }}<span class="block text-xs text-slate-500">{{ translator.trans('localization_admin_only_hint') }}</span></span>
+                </label>
+                <h3 class="text-base font-semibold text-slate-900 pt-5 mb-3 border-t border-slate-200">{{ translator.trans('localization_units') }}</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.select('weight_unit', 'weight_unit', translator.trans('localization_weight_unit'), loc_values.weight_unit, weight_options, m.err(le, {}, 'weight_unit')) }}
+                    {{ f.select('dimension_unit', 'dimension_unit', translator.trans('localization_dimension_unit'), loc_values.dimension_unit, dimension_options, m.err(le, {}, 'dimension_unit'), translator.trans('localization_units_hint')) }}
+                </div>
+                <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+            </form>
+        </section>
+
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" id="general-contacts" aria-labelledby="general-contacts-title">
+            <h2 id="general-contacts-title" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('general_contacts') }}</h2>
+            <form method="POST" action="/admin/settings/general/contacts" novalidate class="p-5">
+                {{ csrf.field()|raw }}
+                {% set ce = contacts_errors %}{% set cv = contacts_values %}
+                <p class="text-xs text-slate-500 mb-4">{{ translator.trans('contacts_intro') }}</p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.input('contact_phone', 'phone', translator.trans('contacts_phone'), cv.phone, m.err(ce, contacts_params, 'phone'), {type: 'tel', maxlength: contacts_max.phone, autocomplete: 'off'}) }}
+                    {{ f.input('contact_email', 'email', translator.trans('contacts_email'), cv.email, m.err(ce, contacts_params, 'email'), {type: 'email', maxlength: contacts_max.email, autocomplete: 'off'}) }}
+                    {{ f.textarea('contact_address', 'address', translator.trans('contacts_address'), cv.address, m.err(ce, contacts_params, 'address'), {rows: 3, maxlength: contacts_max.address}) }}
+                    {{ f.textarea('contact_hours', 'hours', translator.trans('contacts_hours'), cv.hours, m.err(ce, contacts_params, 'hours'), {rows: 3, maxlength: contacts_max.hours}, translator.trans('contacts_hours_hint')) }}
+                </div>
+                <h3 class="text-base font-semibold text-slate-900 pt-5 mb-3 border-t border-slate-200">{{ translator.trans('contacts_socials') }}</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {% for social in socials %}
+                    {{ f.input('contact_social_' ~ social, 'social_' ~ social, translator.trans('contacts_social_' ~ social), cv['social_' ~ social], m.err(ce, contacts_params, 'social_' ~ social), {type: 'url', maxlength: contacts_max.url, autocomplete: 'off', placeholder: 'https://'}) }}
+                    {% endfor %}
+                </div>
+                <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+            </form>
+        </section>
+
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" id="general-mail" aria-labelledby="general-mail-title">
+            <h2 id="general-mail-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('mail', 'w-5 h-5') }}</span>{{ translator.trans('mail_smtp_title') }}
+            </h2>
+            <form method="POST" action="/admin/settings/general/mail" novalidate class="p-5" autocomplete="off">
+                {{ csrf.field()|raw }}
+                {% set me = mail_errors %}{% set mv = mail_values %}
+                <p class="text-xs text-slate-500 mb-4">{{ translator.trans('mail_smtp_intro') }}</p>
+                {% if mail_password_unreadable %}<p class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="alert">{{ translator.trans('mail_password_unreadable') }}</p>{% endif %}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.input('mail_host', 'host', translator.trans('mail_host'), mv.host, m.err(me, mail_params, 'host'), {maxlength: mail_max.host, autocomplete: 'off', placeholder: 'smtp.gmail.com', spellcheck: 'false'}) }}
+                    {{ f.input('mail_port', 'port', translator.trans('mail_port'), mv.port, m.err(me, mail_params, 'port'), {maxlength: 5, inputmode: 'numeric', autocomplete: 'off', placeholder: '587'}) }}
+                    {{ f.input('mail_username', 'username', translator.trans('mail_username'), mv.username, m.err(me, mail_params, 'username'), {maxlength: mail_max.username, autocomplete: 'off', spellcheck: 'false'}) }}
+                    {{ f.input('mail_password', 'password', translator.trans('mail_password'), '', m.err(me, mail_params, 'password'),
+                        {type: 'password', maxlength: mail_max.password, autocomplete: 'new-password', placeholder: mv.has_password ? '••••••' : ''},
+                        translator.trans(mv.has_password ? 'mail_password_kept' : 'mail_password_hint')) }}
+                    {{ f.select('mail_encryption', 'encryption', translator.trans('mail_encryption'), mv.encryption, mail_encryptions, m.err(me, mail_params, 'encryption')) }}
+                    {% if mv.has_password %}
+                    <label class="mb-5 flex items-center gap-2 self-center text-sm text-slate-700">
+                        <input type="checkbox" name="clear_password" value="1" class="rounded border-slate-300"> {{ translator.trans('mail_password_clear') }}
+                    </label>
+                    {% endif %}
+                </div>
+                <h3 class="flex items-center gap-2 border-t border-slate-200 pt-5 mb-3 text-sm font-medium text-slate-600">{{ icons.icon('mail', 'w-4 h-4') }}{{ translator.trans('mail_from_title') }}</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+                    {{ f.input('mail_from_address', 'from_address', translator.trans('mail_from_address'), mv.from_address, m.err(me, mail_params, 'from_address'), {type: 'email', maxlength: mail_max.email, autocomplete: 'off', placeholder: 'no-reply@mysite.com'}, translator.trans('mail_from_hint')) }}
+                    {{ f.input('mail_from_name', 'from_name', translator.trans('mail_from_name'), mv.from_name, m.err(me, mail_params, 'from_name'), {maxlength: mail_max.name, autocomplete: 'off', placeholder: translator.trans('mail_from_name_placeholder')}) }}
+                </div>
+                <p class="mb-5 text-xs text-slate-400">{{ translator.trans('mail_test_hint_pre') }} <a href="/admin/system#system-mail" class="text-blue-700 underline">{{ translator.trans('mail_test_hint_link') }}</a>.</p>
+                <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+            </form>
+        </section>
+
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" id="general-social" aria-labelledby="general-social-title">
+            <h2 id="general-social-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('lock', 'w-5 h-5') }}</span>{{ translator.trans('social_title') }}
+            </h2>
+            <form method="POST" action="/admin/settings/general/social" novalidate class="p-5" autocomplete="off">
+                {{ csrf.field()|raw }}
+                <p class="text-xs text-slate-500 mb-4">{{ translator.trans('social_intro') }}</p>
+                <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                {% for code, sv in social_values %}
+                    <fieldset class="rounded-md border border-slate-200 p-4">
+                        <legend class="px-2 text-sm font-semibold text-slate-800">{{ translator.trans('social_provider_' ~ code) }}</legend>
+                        {% if social_errors[code] is defined %}<p class="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ translator.trans(social_errors[code]) }}</p>{% endif %}
+                        {% if social_unreadable[code] is defined %}<p class="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="alert">{{ translator.trans('social_secret_unreadable') }}</p>{% endif %}
+                        <label class="mb-4 flex items-center gap-2 text-sm font-medium text-slate-800">
+                            <input type="checkbox" name="{{ code }}[enabled]" value="1" class="rounded border-slate-300"{% if sv.enabled %} checked{% endif %}> {{ translator.trans('social_enable') }}
+                        </label>
+                        {{ f.input('social_' ~ code ~ '_id', code ~ '[client_id]', translator.trans('social_client_id'), sv.client_id, '', {maxlength: social_max.id, autocomplete: 'off', spellcheck: 'false'}) }}
+                        {{ f.input('social_' ~ code ~ '_secret', code ~ '[client_secret]', translator.trans('social_client_secret'), '', '',
+                            {type: 'password', maxlength: social_max.secret, autocomplete: 'new-password', placeholder: sv.has_secret ? '••••••' : ''},
+                            translator.trans(sv.has_secret ? 'social_secret_kept' : 'social_secret_hint')) }}
+                        {% if sv.has_secret %}
+                        <label class="mb-5 flex items-center gap-2 text-sm text-slate-700">
+                            <input type="checkbox" name="{{ code }}[clear_secret]" value="1" class="rounded border-slate-300"> {{ translator.trans('social_secret_clear') }}
+                        </label>
+                        {% endif %}
+                        <label for="social_{{ code }}_redirect" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('social_redirect_uri') }}</label>
+                        <input id="social_{{ code }}_redirect" type="text" readonly value="{{ sv.redirect_uri }}" data-select-on-focus
+                               class="block w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('social_redirect_hint') }}</p>
+                    </fieldset>
+                {% endfor %}
+                </div>
+                <p class="mt-4 mb-5 text-xs text-slate-500">{{ translator.trans('social_account_rule') }}</p>
+                <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+            </form>
+        </section>
+
+        <section class="bg-white rounded-lg border border-slate-200 shadow-sm" id="general-seo" aria-labelledby="general-seo-title">
+            <h2 id="general-seo-title" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('general_seo') }}</h2>
+            <form method="POST" action="/admin/settings/general/seo" novalidate class="p-5" data-seo-form>
+                {{ csrf.field()|raw }}
+                <p class="text-xs text-slate-500 mb-5">{{ translator.trans('seo_intro') }}</p>
+                {% for page in seo_pages %}
+                {% set tv = seo_values[page.key] %}
+                <fieldset class="mb-6 rounded-md border border-slate-200 p-4" data-seo-page>
+                    <legend class="px-2 text-sm font-semibold text-slate-900">{{ translator.trans('seo_page_' ~ page.key) }}</legend>
+                    <p class="mb-3 text-xs text-slate-500">{{ translator.trans('seo_page_' ~ page.key ~ '_hint') }}</p>
+                    <div class="mb-4 flex flex-wrap items-center gap-2" aria-label="{{ translator.trans('seo_masks') }}">
+                        <span class="text-xs text-slate-500">{{ translator.trans('seo_masks') }}:</span>
+                        {% for mask in page.masks %}
+                        <button type="button" data-seo-mask="{{ '{' ~ mask ~ '}' }}" title="{{ translator.trans('seo_mask_' ~ mask) }}"
+                                class="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ '{' ~ mask ~ '}' }}</button>
+                        {% endfor %}
+                    </div>
+                    {% for code, label in seo_locales %}
+                    <div class="mb-4 rounded-md bg-slate-50 p-3">
+                        <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ label }}</p>
+                        {{ f.input('seo_' ~ page.key ~ '_title_' ~ code, 'seo_' ~ page.key ~ '_title[' ~ code ~ ']', translator.trans('seo_title_template'), tv.title[code]|default(''), m.err(seo_errors, seo_params, page.key ~ '_title.' ~ code),
+                            {maxlength: seo_title_max, autocomplete: 'off', placeholder: page.default_title, 'data-seo-field': true}, translator.trans('seo_default_is', {template: page.default_title})) }}
+                        {{ f.textarea('seo_' ~ page.key ~ '_description_' ~ code, 'seo_' ~ page.key ~ '_description[' ~ code ~ ']', translator.trans('seo_description_template'), tv.description[code]|default(''), m.err(seo_errors, seo_params, page.key ~ '_description.' ~ code),
+                            {rows: 2, maxlength: seo_description_max, placeholder: page.default_description, 'data-seo-field': true}, translator.trans('seo_default_is', {template: page.default_description})) }}
+                    </div>
+                    {% endfor %}
+                </fieldset>
+                {% endfor %}
+                <p class="text-xs text-slate-500 mb-5">{{ translator.trans('seo_priority_note') }}</p>
+                <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+            </form>
+        </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    // Checks the chosen file (extension, size) before it is sent and shows its preview.
+    document.querySelectorAll('[data-file-field]').forEach(function (box) {
+        var input = box.querySelector('input[type="file"]');
+        var error = box.querySelector('[id$="-error"]');
+        var current = box.querySelector('[data-file-current]');
+        var preview = box.querySelector('[data-file-preview]');
+        var original = preview.getAttribute('src');
+        function restore() {
+            if (original) preview.setAttribute('src', original); else preview.removeAttribute('src');
+            current.classList.toggle('hidden', !original);
+        }
+        var url = null;
+
+        input.addEventListener('change', function () {
+            var file = input.files[0], message = '';
+            error.classList.add('hidden');
+            if (url) { URL.revokeObjectURL(url); url = null; }
+            if (!file) {
+                restore();
+                return;
+            }
+            var ext = (file.name.split('.').pop() || '').toLowerCase();
+            if (input.dataset.extensions.split(',').indexOf(ext) === -1) message = input.dataset.msgType;
+            else if (file.size > +input.dataset.max) message = input.dataset.msgSize;
+            if (message) {
+                input.value = '';
+                error.textContent = message;
+                error.classList.remove('hidden');
+                restore();
+                return;
+            }
+            url = URL.createObjectURL(file);
+            preview.setAttribute('src', url);
+            current.classList.remove('hidden');
+        });
+    });
+})();
+
+(function () {
+    // Live example of the price format and the show/hide of the currency switch fields.
+    var section = document.querySelector('[data-currency-section]');
+    if (!section) return;
+    var chars = {decimal: {dot: '.', comma: ','}, thousands: {space: ' ', comma: ',', dot: '.', apostrophe: "'", none: ''}};
+    var pos = document.getElementById('currency_position'), dec = document.getElementById('currency_decimal'), thou = document.getElementById('currency_thousands'), digits = document.getElementById('currency_decimals');
+    var space = document.querySelector('input[name="currency_space"]'), example = section.querySelector('[data-currency-example]');
+    function showExample() {
+        var n = parseInt(digits.value, 10) || 0, t = (1234567.891).toFixed(n).split('.');
+        var text = t[0].replace(/\B(?=(\d{3})+(?!\d))/g, chars.thousands[thou.value] || '') + (n > 0 ? (chars.decimal[dec.value] || '.') + t[1] : '');
+        var gap = space.checked ? ' ' : '';
+        example.textContent = pos.value === 'after' ? text + gap + section.dataset.symbol : section.dataset.symbol + gap + text;
+    }
+    [pos, dec, thou, digits, space].forEach(function (el) { el.addEventListener('change', showExample); });
+
+    var form = section.querySelector('[data-switch-form]');
+    if (!form) return;
+    var to = document.getElementById('switch_to'), noConvert = form.querySelector('[data-switch-no-convert]');
+    var convert = form.querySelector('[data-switch-convert]'), manual = form.querySelector('[data-switch-manual]'), api = form.querySelector('[data-switch-api]');
+    var rateLabel = form.querySelector('label[for="switch_rate"]'), from = rateLabel ? rateLabel.textContent.match(/1\s+(\S+)\s+=/) : null;
+    function sync() {
+        var source = form.querySelector('[data-switch-source]:checked');
+        convert.classList.toggle('hidden', noConvert.checked);
+        manual.classList.toggle('hidden', !source || source.value !== 'manual');
+        api.classList.toggle('hidden', !source || source.value !== 'api');
+        if (rateLabel && from) rateLabel.textContent = section.dataset.labelRate.replace('%f', from[1]).replace('%t', to.value || '…');
+    }
+    to.addEventListener('change', sync);
+    noConvert.addEventListener('change', sync);
+    form.querySelectorAll('[data-switch-source]').forEach(function (r) { r.addEventListener('change', sync); });
+    sync();
+})();
+</script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    // A click on a mask inserts it at the cursor of the last used field of the same page block.
+    document.querySelectorAll('[data-seo-page]').forEach(function (block) {
+        var last = block.querySelector('[data-seo-field]');
+        block.querySelectorAll('[data-seo-field]').forEach(function (field) { field.addEventListener('focus', function () { last = field; }); });
+        block.querySelectorAll('[data-seo-mask]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                if (!last) return;
+                var text = button.dataset.seoMask, start = last.selectionStart, end = last.selectionEnd;
+                if (typeof start !== 'number') { last.value += text; } else { last.value = last.value.slice(0, start) + text + last.value.slice(end); last.setSelectionRange(start + text.length, start + text.length); }
+                last.focus();
+            });
+        });
+    });
+})();
+</script>
+{% endblock %}

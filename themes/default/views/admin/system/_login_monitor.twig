@@ -1,0 +1,108 @@
+{# "Login monitoring": the last minutes of login attempts with a colour by danger. Refreshes itself while the page is visible. #}
+{% import '_icons.twig' as icons %}
+{% set tones = {
+    ok:      {box: 'border-emerald-200 bg-emerald-50 text-emerald-800', dot: 'bg-emerald-500'},
+    notice:  {box: 'border-yellow-200 bg-yellow-50 text-yellow-800', dot: 'bg-yellow-400'},
+    warning: {box: 'border-orange-200 bg-orange-50 text-orange-800', dot: 'bg-orange-500'},
+    danger:  {box: 'border-red-200 bg-red-50 text-red-800', dot: 'bg-red-600'}
+} %}
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm" id="system-login-monitor" aria-labelledby="system-login-monitor-title"
+         data-url="/admin/system/login-monitor" data-refresh="30000"
+         data-tones="{{ tones|json_encode }}"
+         data-i18n="{{ {
+            states: {ok: translator.trans('lm_state_ok'), notice: translator.trans('lm_state_notice'), warning: translator.trans('lm_state_warning'), danger: translator.trans('lm_state_danger')},
+            events: {failed: translator.trans('lm_event_failed'), blocked: translator.trans('lm_event_blocked'), throttled: translator.trans('lm_event_throttled')},
+            findings: {
+                lm_finding_many_failed: translator.trans('lm_finding_many_failed'),
+                lm_finding_throttled: translator.trans('lm_finding_throttled'),
+                lm_finding_ip_failed: translator.trans('lm_finding_ip_failed'),
+                lm_finding_ip_accounts: translator.trans('lm_finding_ip_accounts'),
+                lm_finding_success_after: translator.trans('lm_finding_success_after')
+            },
+            window: translator.trans('lm_window')
+         }|json_encode }}">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200">
+        <h2 id="system-login-monitor-title" class="flex items-center gap-3 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('shield', 'w-5 h-5') }}</span>{{ translator.trans('lm_title') }}
+            <span class="text-sm font-normal text-slate-500" data-lm-window>{{ translator.trans('lm_window', {minutes: login_monitor.window_minutes}) }}</span>
+        </h2>
+        <button type="button" data-lm-refresh class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ translator.trans('lm_refresh') }}</button>
+    </div>
+    <div class="p-5">
+        <div data-lm-box role="status" aria-live="polite" class="rounded-md border p-4 {{ tones[login_monitor.level].box }}">
+            <p class="flex items-center gap-2 text-base font-semibold"><span data-lm-dot class="inline-block h-2.5 w-2.5 rounded-full {{ tones[login_monitor.level].dot }}" aria-hidden="true"></span><span data-lm-state>{{ translator.trans('lm_state_' ~ login_monitor.level) }}</span></p>
+            <ul data-lm-findings class="mt-2 list-disc space-y-1 pl-5 text-sm{{ login_monitor.findings ? '' : ' hidden' }}">
+                {% for f in login_monitor.findings %}<li>{{ translator.trans(f.key, f.params) }}</li>{% endfor %}
+            </ul>
+        </div>
+        <dl class="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+            <div><dt class="text-slate-500">{{ translator.trans('lm_failed') }}</dt><dd class="text-2xl font-semibold tabular-nums text-slate-900" data-lm-failed>{{ login_monitor.failed }}</dd></div>
+            <div><dt class="text-slate-500">{{ translator.trans('lm_throttled') }}</dt><dd class="text-2xl font-semibold tabular-nums text-slate-900" data-lm-throttled>{{ login_monitor.throttled }}</dd></div>
+            <div><dt class="text-slate-500">{{ translator.trans('lm_success') }}</dt><dd class="text-2xl font-semibold tabular-nums text-slate-900" data-lm-success>{{ login_monitor.success }}</dd></div>
+            <div><dt class="text-slate-500">{{ translator.trans('lm_failed_day') }}</dt><dd class="text-2xl font-semibold tabular-nums text-slate-900" data-lm-day>{{ login_monitor.failed_day }}</dd></div>
+        </dl>
+        <div data-lm-recent-wrap class="mt-4{{ login_monitor.recent ? '' : ' hidden' }}">
+            <h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">{{ translator.trans('lm_recent') }}</h3>
+            <ul data-lm-recent class="divide-y divide-slate-100 text-sm">
+                {% for r in login_monitor.recent %}
+                <li class="flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5"><span class="tabular-nums text-slate-500">{{ r.time }}</span><span class="font-medium text-slate-900">{{ translator.trans('lm_event_' ~ r.event) }}</span><span class="font-mono text-slate-600">{{ r.email }}</span><span class="font-mono text-slate-600">{{ r.ip }}</span></li>
+                {% endfor %}
+            </ul>
+        </div>
+        <p class="mt-4 text-xs text-slate-500">{{ translator.trans('lm_hint', {days: 30}) }}</p>
+    </div>
+</section>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var root = document.getElementById('system-login-monitor');
+    if (!root) return;
+    var t = JSON.parse(root.getAttribute('data-i18n') || '{}');
+    var tones = JSON.parse(root.getAttribute('data-tones') || '{}');
+    var box = root.querySelector('[data-lm-box]');
+    var dot = root.querySelector('[data-lm-dot]');
+    var timer = null;
+
+    function fill(text, params) {
+        return String(text || '').replace(/:(\w+)/g, function (m, k) { return params && params[k] !== undefined ? params[k] : m; });
+    }
+    function set(sel, value) { root.querySelector(sel).textContent = value; }
+
+    function render(d) {
+        var tone = tones[d.level] || tones.ok;
+        box.className = 'rounded-md border p-4 ' + tone.box;
+        dot.className = 'inline-block h-2.5 w-2.5 rounded-full ' + tone.dot;
+        set('[data-lm-state]', t.states[d.level] || '');
+        set('[data-lm-failed]', d.failed); set('[data-lm-throttled]', d.throttled);
+        set('[data-lm-success]', d.success); set('[data-lm-day]', d.failed_day);
+        set('[data-lm-window]', fill(t.window, {minutes: d.window_minutes}));
+        var list = root.querySelector('[data-lm-findings]');
+        list.textContent = '';
+        d.findings.forEach(function (f) { var li = document.createElement('li'); li.textContent = fill(t.findings[f.key], f.params); list.appendChild(li); });
+        list.classList.toggle('hidden', !d.findings.length);
+        var recent = root.querySelector('[data-lm-recent]');
+        recent.textContent = '';
+        d.recent.forEach(function (r) {
+            var li = document.createElement('li');
+            li.className = 'flex flex-wrap items-center gap-x-4 gap-y-1 py-1.5';
+            [[r.time, 'tabular-nums text-slate-500'], [t.events[r.event] || r.event, 'font-medium text-slate-900'], [r.email, 'font-mono text-slate-600'], [r.ip, 'font-mono text-slate-600']].forEach(function (p) {
+                var s = document.createElement('span'); s.className = p[1]; s.textContent = p[0]; li.appendChild(s);
+            });
+            recent.appendChild(li);
+        });
+        root.querySelector('[data-lm-recent-wrap]').classList.toggle('hidden', !d.recent.length);
+    }
+
+    function load() {
+        fetch(root.getAttribute('data-url'), {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { if (d && d.ok) render(d); })
+            .catch(function () {});
+    }
+    function start() { stop(); timer = setInterval(load, parseInt(root.getAttribute('data-refresh'), 10) || 30000); }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+
+    root.querySelector('[data-lm-refresh]').addEventListener('click', load);
+    document.addEventListener('visibilitychange', function () { if (document.hidden) { stop(); } else { load(); start(); } });
+    start();
+})();
+</script>

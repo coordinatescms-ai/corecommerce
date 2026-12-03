@@ -1,0 +1,24 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ translator.trans('wishlist_title') }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-8">
+    <h1 class="text-3xl font-bold text-gray-900">{{ translator.trans('wishlist_title') }}</h1>
+    <a href="/categories" class="text-sm text-gray-600 hover:text-gray-900">{{ translator.trans('wishlist_continue') }} &rarr;</a>
+</div>
+
+<div data-wishlist-page>
+    <div class="{{ product_cards is empty ? '' : 'hidden ' }}rounded-lg bg-white p-8 text-center shadow-md" data-wishlist-empty>
+        <p class="mb-4 text-gray-600">{{ translator.trans('wishlist_empty') }}</p>
+        <a href="/categories" class="inline-block rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('wishlist_continue') }}</a>
+    </div>
+    {% if product_cards is not empty %}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" data-wishlist-grid>
+        {% for product in product_cards %}
+        {% include '_product_card.twig' %}
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

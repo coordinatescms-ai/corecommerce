@@ -1,0 +1,4 @@
+{# The cards of a product grid; also the portion that "Show more" adds. product_cards: StorefrontProductService::cards(). #}
+{% for product in product_cards %}
+{% include '_product_card.twig' %}
+{% endfor %}

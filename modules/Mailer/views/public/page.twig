@@ -1,0 +1,20 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ translator.trans(title_key) }} - {{ parent() }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex,nofollow">{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto">
+    <div class="bg-white rounded-lg shadow-md p-6 sm:p-8 text-center">
+        <h1 class="text-2xl font-bold text-gray-900 mb-3">{{ translator.trans(title_key) }}</h1>
+        <p class="text-gray-600 {{ mode == 'confirm' ? 'mb-6' : 'mb-2' }}" role="{{ ok ? 'status' : 'alert' }}">{{ translator.trans(text_key) }}</p>
+        {% if mode == 'confirm' %}
+        <form method="POST" action="{{ action ~ token }}">
+            {{ csrf.field()|raw }}
+            <button type="submit" class="w-full bg-blue-600 text-white px-6 py-3 rounded-md font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans(button_key) }}</button>
+        </form>
+        {% endif %}
+        <a href="/" class="inline-block mt-6 text-sm text-gray-600 hover:text-gray-900">{{ translator.trans('newsletter_back') }}</a>
+    </div>
+</div>
+{% endblock %}

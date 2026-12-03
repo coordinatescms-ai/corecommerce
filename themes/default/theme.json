@@ -1,0 +1,16 @@
+{
+    "name": "Default",
+    "version": "1.0.0",
+    "description": "Default CoreCommerce theme with modern design",
+    "author": "CoreCommerce",
+    "parent": null,
+    "settings": [
+        {"key": "primary_color", "type": "color", "label": "themes_option_primary_color", "hint": "themes_option_primary_color_hint", "default": "#2563eb"},
+        {"key": "page_background", "type": "color", "label": "themes_option_page_background", "hint": "themes_option_page_background_hint", "default": "#f9fafb"},
+        {"key": "content_width", "type": "number", "label": "themes_option_content_width", "hint": "themes_option_content_width_hint", "min": 960, "max": 1600, "default": 1280},
+        {"key": "font_family", "type": "select", "label": "themes_option_font_family", "hint": "themes_option_font_family_hint", "default": "inter", "options": {"inter": "theme_font_inter", "system": "theme_font_system", "serif": "theme_font_serif"}},
+        {"key": "show_header_search", "type": "checkbox", "label": "themes_option_show_header_search", "hint": "themes_option_show_header_search_hint", "default": true},
+        {"key": "show_header_phone", "type": "checkbox", "label": "themes_option_show_header_phone", "hint": "themes_option_show_header_phone_hint", "default": true},
+        {"key": "show_footer", "type": "checkbox", "label": "themes_option_show_footer", "hint": "themes_option_show_footer_hint", "default": true}
+    ]
+}

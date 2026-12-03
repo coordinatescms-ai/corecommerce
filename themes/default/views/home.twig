@@ -1,0 +1,91 @@
+{% extends 'layout.twig' %}
+
+
+{% set has_carousels = (home_banners is not empty and blocks.enabled('home.banners'))
+    or (category_carousel is not empty and blocks.enabled('home.category_carousel'))
+    or (promo_cards.sale is not empty and blocks.enabled('home.promo_sale'))
+    or (promo_cards.new is not empty and blocks.enabled('home.promo_new'))
+    or (product_lists is not empty and blocks.enabled('home.lists')) %}
+{% block head %}
+{% if has_carousels %}<link rel="stylesheet" href="/assets/vendor/splide/splide.min.css">{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if blocks.enabled('home.top') %}
+<div class="text-center mb-12">
+    <h1 class="text-4xl font-bold text-gray-900 mb-4">{{ home_top.title }}</h1>
+    <p class="text-xl text-gray-600">{{ home_top.tagline }}</p>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+    {% for card in home_top.cards %}
+    <div class="bg-white rounded-lg shadow-md p-6 text-center">
+        {% if card.icon %}
+        <img src="/uploads/{{ card.icon }}" alt="" loading="lazy" class="mx-auto mb-4 h-14 w-14 object-contain">
+        {% else %}
+        <div class="text-4xl mb-4" aria-hidden="true">{{ card.emoji }}</div>
+        {% endif %}
+        <h3 class="text-lg font-semibold mb-2 break-words">{{ card.title }}</h3>
+        <p class="text-gray-600 text-sm break-words">{{ card.text }}</p>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if home_banners is not empty and blocks.enabled('home.banners') %}
+{% include '_home_banners.twig' with {banners: home_banners} only %}
+{% endif %}
+
+{% if category_carousel is not empty and blocks.enabled('home.category_carousel') %}
+{% include '_home_categories.twig' with {heading: blocks.title('home.category_carousel'), items: category_carousel} only %}
+{% endif %}
+
+{% if popular_categories is not empty and blocks.enabled('home.popular_categories') %}
+<section class="mb-12" aria-labelledby="home-popular-categories">
+    <h2 id="home-popular-categories" class="mb-6 text-2xl font-bold text-gray-900">{{ blocks.title('home.popular_categories') }}</h2>
+    {% include '_category_cards.twig' with {cards: popular_categories, single_row: true} only %}
+</section>
+{% endif %}
+
+{% for key in ['sale', 'new'] %}
+{% if promo_cards[key] is not empty and blocks.enabled('home.promo_' ~ key) %}
+{% include '_home_products.twig' with {heading: blocks.title('home.promo_' ~ key), cards: promo_cards[key], anchor: 'home-promo-' ~ key} only %}
+{% endif %}
+{% endfor %}
+
+{% if blocks.enabled('home.featured') %}
+<div class="mb-8">
+    <h2 class="text-2xl font-bold text-gray-900 mb-6">{{ blocks.title('home.featured') }}</h2>
+    {% if products is empty %}
+    <p class="text-gray-600">{{ translator.trans('no_products') }}</p>
+    {% else %}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        {% for product in product_cards %}
+        {% include '_product_card.twig' %}
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if bestseller_cards is not empty and blocks.enabled('home.bestsellers') %}
+<section class="mt-12 mb-8" aria-labelledby="home-bestsellers">
+    <h2 id="home-bestsellers" class="text-2xl font-bold text-gray-900 mb-6">{{ blocks.title('home.bestsellers') }}</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        {% include '_product_grid_items.twig' with {product_cards: bestseller_cards} %}
+    </div>
+</section>
+{% endif %}
+{% if product_lists is not empty and blocks.enabled('home.lists') %}
+{% for list in product_lists %}
+{% include '_home_products.twig' with {heading: list.title, cards: list.cards, anchor: 'home-list-' ~ loop.index} only %}
+{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if has_carousels %}
+<script src="/assets/vendor/splide/splide.min.js" defer></script>
+<script src="/assets/js/home-carousels.js" defer></script>
+{% endif %}
+{% endblock %}

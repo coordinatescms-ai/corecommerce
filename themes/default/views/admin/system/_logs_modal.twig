@@ -1,0 +1,88 @@
+{# Log viewer: a modal with the last lines of a file of storage/logs (read-only, secrets are hidden on the server). Opened by [data-logs-open]. #}
+{% import '_icons.twig' as icons %}
+<dialog id="logs-modal" aria-labelledby="logs-title"
+        data-url="/admin/system/logs"
+        data-i18n="{{ {loading: translator.trans('logs_loading'), empty: translator.trans('logs_empty'), failed: translator.trans('logs_failed'), none: translator.trans('logs_no_files'), truncated: translator.trans('logs_truncated'), lines: translator.trans('logs_lines_label')}|json_encode }}"
+        class="w-full max-w-5xl rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50">
+    <div class="flex max-h-[90vh] flex-col p-5">
+        <div class="mb-4 flex items-start justify-between gap-3">
+            <h2 id="logs-title" class="text-lg font-semibold text-slate-900">{{ translator.trans('logs_title') }}</h2>
+            <button type="button" data-logs-close class="-mr-1 -mt-1 rounded-md p-1 text-2xl leading-none text-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="{{ translator.trans('close') }}">&times;</button>
+        </div>
+        <form data-logs-form class="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_1fr_auto]" novalidate>
+            <label class="block text-sm text-slate-600">{{ translator.trans('logs_file') }}
+                <select data-logs-file class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"></select></label>
+            <label class="block text-sm text-slate-600">{{ translator.trans('logs_lines_label') }}
+                <select data-logs-lines class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    {% for n in [100, 200, 500, 1000] %}<option value="{{ n }}"{{ n == 200 ? ' selected' : '' }}>{{ n }}</option>{% endfor %}
+                </select></label>
+            <label class="block text-sm text-slate-600">{{ translator.trans('logs_search') }}
+                <input type="search" data-logs-query maxlength="100" autocomplete="off" class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"></label>
+            <div class="flex items-end"><button type="submit" class="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('logs_refresh') }}</button></div>
+        </form>
+        <p class="mb-2 text-xs text-slate-500" data-logs-meta role="status" aria-live="polite"></p>
+        <pre data-logs-body tabindex="0" class="min-h-[12rem] flex-1 overflow-auto rounded-md border border-slate-200 bg-slate-950 p-3 font-mono text-xs leading-5 text-slate-200 whitespace-pre-wrap break-words"></pre>
+        <p class="mt-3 text-xs text-slate-500">{{ translator.trans('logs_hint') }}</p>
+    </div>
+</dialog>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var dialog = document.getElementById('logs-modal');
+    if (!dialog) return;
+    var t = JSON.parse(dialog.getAttribute('data-i18n') || '{}');
+    var fileSel = dialog.querySelector('[data-logs-file]');
+    var linesSel = dialog.querySelector('[data-logs-lines]');
+    var query = dialog.querySelector('[data-logs-query]');
+    var body = dialog.querySelector('[data-logs-body]');
+    var meta = dialog.querySelector('[data-logs-meta]');
+    var busy = false;
+
+    function kb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB'; }
+    function setText(text) { body.textContent = text; }
+
+    function load(keepFile) {
+        if (busy) return;
+        busy = true;
+        meta.textContent = t.loading;
+        var url = dialog.getAttribute('data-url') + '?lines=' + encodeURIComponent(linesSel.value) + '&q=' + encodeURIComponent(query.value);
+        if (keepFile && fileSel.value) url += '&file=' + encodeURIComponent(fileSel.value);
+        fetch(url, {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})
+            .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
+            .then(function (res) {
+                if (!res.ok || !res.j.ok) throw new Error(res.j && res.j.message || t.failed);
+                var j = res.j;
+                if (!keepFile || !fileSel.options.length) {
+                    fileSel.innerHTML = '';
+                    j.files.forEach(function (f) {
+                        var o = document.createElement('option');
+                        o.value = f.name; o.textContent = f.name + ' · ' + kb(f.size) + ' · ' + f.time;
+                        fileSel.appendChild(o);
+                    });
+                }
+                if (!j.files.length) { setText(t.none); meta.textContent = ''; return; }
+                fileSel.value = j.file;
+                body.textContent = '';
+                if (!j.lines.length) { setText(t.empty); }
+                j.lines.forEach(function (l) {
+                    var span = document.createElement('span');
+                    span.textContent = l.t + '\n';
+                    span.className = l.level === 'error' ? 'text-red-300' : (l.level === 'warning' ? 'text-amber-300' : '');
+                    body.appendChild(span);
+                });
+                meta.textContent = j.file + ' · ' + kb(j.size) + (j.truncated ? ' · ' + t.truncated : '');
+                body.scrollTop = body.scrollHeight;
+            })
+            .catch(function (e) { setText(e.message || t.failed); meta.textContent = ''; })
+            .then(function () { busy = false; });
+    }
+
+    document.querySelectorAll('[data-logs-open]').forEach(function (b) {
+        b.addEventListener('click', function () { dialog.showModal(); load(false); });
+    });
+    dialog.querySelector('[data-logs-close]').addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
+    dialog.querySelector('[data-logs-form]').addEventListener('submit', function (e) { e.preventDefault(); load(true); });
+    fileSel.addEventListener('change', function () { load(true); });
+    linesSel.addEventListener('change', function () { load(true); });
+})();
+</script>

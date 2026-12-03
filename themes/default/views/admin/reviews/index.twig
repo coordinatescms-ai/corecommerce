@@ -1,0 +1,75 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% block title %}{{ translator.trans('admin_menu_reviews') }}{% endblock %}
+{% block content %}
+<h1 class="mb-6 text-2xl font-bold text-slate-900">{{ icons.icon('reviews', 'inline h-6 w-6 text-indigo-500') }} {{ translator.trans('admin_menu_reviews') }}</h1>
+<section class="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+    <form method="get" action="/admin/reviews" class="grid grid-cols-1 gap-2 border-b border-slate-200 p-4 sm:grid-cols-[1fr_auto]">
+        <input name="q" value="{{ q }}" type="search" maxlength="100" placeholder="{{ translator.trans('reviews_admin_search') }}" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
+        <button class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white">{{ translator.trans('search') }}</button>
+    </form>
+    <nav class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3" aria-label="{{ translator.trans('reviews_admin_filter') }}">
+        <a href="/admin/reviews?q={{ q|url_encode }}" class="rounded-full px-4 py-2 text-sm font-medium {{ status == '' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">{{ translator.trans('reviews_admin_all') }}</a>
+        <a href="/admin/reviews?status=visible&amp;q={{ q|url_encode }}" class="rounded-full px-4 py-2 text-sm font-medium {{ status == 'visible' ? 'bg-green-600 text-white' : 'bg-green-50 text-green-700 hover:bg-green-100' }}">{{ translator.trans('reviews_admin_visible') }}</a>
+        <a href="/admin/reviews?status=hidden&amp;q={{ q|url_encode }}" class="rounded-full px-4 py-2 text-sm font-medium {{ status == 'hidden' ? 'bg-red-600 text-white' : 'bg-red-50 text-red-700 hover:bg-red-100' }}">{{ translator.trans('reviews_admin_blocked') }}</a>
+    </nav>
+    {% if rows is empty %}
+    <p class="p-8 text-center text-sm text-slate-500">{{ translator.trans('reviews_admin_empty') }}</p>
+    {% else %}
+    <form id="reviews-bulk-form" method="post" action="/admin/reviews/bulk" data-bulk-form>
+        {{ csrf.field()|raw }}
+        <div class="hidden flex-wrap items-center gap-2 border-b border-blue-200 bg-blue-50 px-4 py-2" data-bulk-toolbar>
+            <strong class="mr-2 text-sm text-slate-800" data-selected-count>{{ translator.trans('reviews_selected_count', {count: 0}) }}</strong>
+            <button type="submit" name="action" value="publish" class="rounded-md border border-blue-200 bg-white px-3 py-1.5 text-sm text-slate-800 hover:bg-blue-50">{{ translator.trans('reviews_admin_publish') }}</button>
+            <button type="submit" name="action" value="block" class="rounded-md border border-blue-200 bg-white px-3 py-1.5 text-sm text-slate-800 hover:bg-blue-50">{{ translator.trans('reviews_admin_block') }}</button>
+            <button type="submit" name="action" value="delete" class="rounded-md bg-red-500 px-3 py-1.5 text-sm text-white hover:bg-red-600" data-bulk-delete>{{ translator.trans('delete') }}</button>
+        </div>
+    </form>
+    <div class="overflow-x-auto">
+        <table class="w-full min-w-[980px] text-sm">
+            <thead><tr class="border-b bg-slate-50 text-left text-xs uppercase text-slate-500">
+                <th class="w-12 px-4 py-3"><input type="checkbox" class="h-4 w-4 rounded border-slate-300" data-select-all aria-label="{{ translator.trans('reviews_select_all') }}"></th>
+                <th class="px-4 py-3">{{ translator.trans('reviews_admin_author') }}</th><th class="px-4 py-3">{{ translator.trans('product') }}</th><th class="px-4 py-3">{{ translator.trans('reviews_message') }}</th><th class="px-4 py-3">{{ translator.trans('reviews_your_rating') }}</th><th class="px-4 py-3">{{ translator.trans('status') }}</th><th class="px-4 py-3">{{ translator.trans('created_at') }}</th><th class="px-4 py-3">{{ translator.trans('col_actions') }}</th>
+            </tr></thead>
+            <tbody>
+            {% for row in rows %}
+            <tr class="border-b border-slate-100">
+                <td class="px-4 py-3"><input type="checkbox" name="ids[]" value="{{ row.id }}" form="reviews-bulk-form" class="h-4 w-4 rounded border-slate-300" data-review-select aria-label="{{ translator.trans('reviews_select_row', {name: row.author_name}) }}"></td>
+                <td class="px-4 py-3 font-medium">{{ row.author_name }}</td>
+                <td class="px-4 py-3"><a class="text-indigo-600 hover:underline" href="/products/{{ row.product_slug }}">{{ row.product_name }}</a></td>
+                <td class="max-w-sm px-4 py-3">{{ row.parent_id ? '↳ ' : '' }}{{ row.body }}</td>
+                <td class="px-4 py-3 text-amber-500">{% if row.rating %}{% for i in 1..5 %}{{ i <= row.rating ? '★' : '☆' }}{% endfor %}{% else %}—{% endif %}</td>
+                <td class="px-4 py-3"><span class="rounded-full px-2 py-1 text-xs {{ row.is_visible ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600' }}">{{ translator.trans(row.is_visible ? 'reviews_admin_visible' : 'reviews_admin_blocked') }}</span></td>
+                <td class="whitespace-nowrap px-4 py-3">{{ locale.formatDateTime(row.created_at) }}</td>
+                <td class="px-4 py-3"><div class="flex gap-2">
+                    <form method="post" action="/admin/reviews/{{ row.id }}/visibility">{{ csrf.field()|raw }}<input type="hidden" name="visible" value="{{ row.is_visible ? 0 : 1 }}"><button class="rounded border px-2 py-1 text-xs">{{ translator.trans(row.is_visible ? 'reviews_admin_block' : 'reviews_admin_publish') }}</button></form>
+                    <form method="post" action="/admin/reviews/{{ row.id }}/delete" data-confirm="{{ translator.trans('reviews_admin_delete_confirm') }}">{{ csrf.field()|raw }}<button class="rounded border border-red-200 px-2 py-1 text-xs text-red-600">{{ translator.trans('delete') }}</button></form>
+                </div></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var all = document.querySelector('[data-select-all]'), rows = Array.prototype.slice.call(document.querySelectorAll('[data-review-select]'));
+    var toolbar = document.querySelector('[data-bulk-toolbar]'), count = document.querySelector('[data-selected-count]');
+    var countFormat = {{ translator.trans('reviews_selected_count', {count: ':count'})|json_encode|raw }};
+    function update() {
+        var selected = rows.filter(function (box) { return box.checked; }).length;
+        toolbar.classList.toggle('hidden', selected === 0); toolbar.classList.toggle('flex', selected > 0);
+        count.textContent = countFormat.replace(':count', selected);
+        all.checked = rows.length > 0 && selected === rows.length; all.indeterminate = selected > 0 && selected < rows.length;
+    }
+    all.addEventListener('change', function () { rows.forEach(function (box) { box.checked = all.checked; }); update(); });
+    rows.forEach(function (box) { box.addEventListener('change', update); });
+    var deleteButton = document.querySelector('[data-bulk-delete]');
+    deleteButton.addEventListener('click', function (event) { if (!window.confirm({{ translator.trans('reviews_admin_bulk_delete_confirm')|json_encode|raw }})) event.preventDefault(); });
+    document.querySelectorAll('[data-confirm]').forEach(function (form) { form.addEventListener('submit', function (event) { if (!window.confirm(form.dataset.confirm || '')) event.preventDefault(); }); });
+})();
+</script>
+{% endblock %}

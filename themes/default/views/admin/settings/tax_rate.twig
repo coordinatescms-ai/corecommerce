@@ -1,0 +1,68 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{% macro err(e, params, field) %}{% if e[field] is defined %}{{ translator.trans(e[field], params[field]|default({})) }}{% endif %}{% endmacro %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% import _self as m %}
+{% set e = errors %}
+{% set action = rate ? '/admin/settings/checkout/tax/rates/' ~ rate.id : '/admin/settings/checkout/tax/rates' %}
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+{% if e is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<form method="POST" action="{{ action }}" class="max-w-xl space-y-6" novalidate data-tax-rate-form>
+    {{ csrf.field()|raw }}
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="tax-rate-title">
+        <h2 id="tax-rate-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('settings', 'w-5 h-5') }}</span>{{ translator.trans(rate ? 'tax_rate_edit' : 'tax_rate_new') }}
+        </h2>
+        <div class="p-5">
+            {{ f.input('name', 'name', translator.trans('tax_rate_name'), values.name, m.err(e, params, 'name'), {required: true, maxlength: limit, autocomplete: 'off'}, translator.trans('tax_rate_name_hint')) }}
+            {{ f.select('country', 'country', translator.trans('tax_rate_country'), values.country, country_options, m.err(e, params, 'country'), translator.trans('tax_rate_country_hint'), {'data-country': true}) }}
+            <div class="mb-5">
+                <label for="region" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('tax_rate_region') }}</label>
+                <select id="region" name="region" class="block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 {{ e.region is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}" data-region{% if region_list is empty %} disabled{% endif %}>
+                    <option value="">{{ translator.trans('tax_rate_whole_country') }}</option>
+                    {% for o in region_list %}<option value="{{ o.value }}"{% if o.value == values.region %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+                </select>
+                <p class="mt-1 text-xs text-slate-500">{{ translator.trans('tax_rate_region_hint') }}</p>
+                <p class="mt-1 text-xs text-amber-700{% if values.country != '' and region_list is not empty %} hidden{% endif %}" data-region-note>{% if values.country == '' %}{{ translator.trans('geo_region_choose_country') }}{% elseif region_list is empty %}{{ translator.trans('geo_region_none') }}{% endif %}</p>
+                {% if e.region is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.region) }}</p>{% endif %}
+            </div>
+            {{ f.select('tax_class_id', 'tax_class_id', translator.trans('tax_rate_class'), values.tax_class_id, class_options, m.err(e, params, 'tax_class_id'), translator.trans('tax_rate_class_hint')) }}
+            {{ f.input('rate', 'rate', translator.trans('tax_rate_percent'), values.rate, m.err(e, params, 'rate'), {inputmode: 'decimal', autocomplete: 'off', required: true, placeholder: '20'}, translator.trans('tax_rate_percent_hint')) }}
+            <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="is_enabled" value="1" class="rounded border-slate-300"{% if values.is_enabled %} checked{% endif %}>
+                {{ translator.trans('tax_rate_enabled') }}
+            </label>
+        </div>
+    </section>
+    <div class="flex flex-wrap gap-3">
+        <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        <a href="/admin/settings/checkout#taxes" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+    </div>
+</form>
+
+<script src="/assets/js/geo-regions.js"></script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-tax-rate-form]');
+    GeoRegions.bind(form.querySelector('[data-country]'), form.querySelector('[data-region]'), {
+        prefix: false,
+        placeholder: {{ translator.trans('tax_rate_whole_country')|json_encode|raw }},
+        note: form.querySelector('[data-region-note]'),
+        texts: {
+            choose: {{ translator.trans('geo_region_choose_country')|json_encode|raw }}, none: {{ translator.trans('geo_region_none')|json_encode|raw }},
+            loading: {{ translator.trans('geo_region_loading')|json_encode|raw }}, error: {{ translator.trans('geo_region_error')|json_encode|raw }}
+        }
+    });
+})();
+</script>
+{% endblock %}

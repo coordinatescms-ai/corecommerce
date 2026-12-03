@@ -1,0 +1,43 @@
+{# A product of a list. product: StorefrontProductService::cards() item. #}
+{% import '_price.twig' as m %}
+<div class="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow flex flex-col" data-product-card="{{ product.id }}">
+    <div class="relative h-48 bg-gray-200">
+        <a href="/products/{{ product.slug|url_encode }}" class="flex h-full w-full items-center justify-center overflow-hidden">
+            {% if product.image %}
+            <img src="{{ product.image }}" alt="{{ product.name }}" loading="lazy" class="h-full w-full object-cover">
+            {% else %}
+            <span class="text-gray-400">{{ translator.trans('product_image') }}</span>
+            {% endif %}
+        </a>
+        {% include '_wishlist_button.twig' with {id: product.id, class: 'absolute left-2 top-2 z-10'} %}
+        {% include '_compare_button.twig' with {id: product.id, class: 'absolute left-2 top-14 z-10'} %}
+        {% if product.discount %}
+        <span class="pointer-events-none absolute right-2 top-2 rounded-md bg-red-600 px-2 py-0.5 text-xs font-bold text-white">{{ translator.trans('discount_badge', {percent: product.discount}) }}</span>
+        {% endif %}
+    </div>
+    <div class="p-4 flex flex-1 flex-col">
+        <h3 class="font-semibold text-gray-900 mb-2">
+            <a href="/products/{{ product.slug|url_encode }}" class="hover:text-blue-600 break-words">{{ product.name }}</a>
+        </h3>
+        <p class="text-gray-600 text-sm mb-2">{{ product.description|slice(0, 80) }}</p>
+        <div class="mt-auto flex flex-wrap justify-between items-center gap-2">
+            <div>
+                {% if product.from %}<span class="block text-xs text-gray-500">{{ translator.trans('price_from') }}</span>{% endif %}
+                <span class="text-lg font-bold {{ product.old_price ? 'text-red-600' : 'text-gray-900' }}">{{ m.money(product.price) }}</span>
+                {% if product.old_price %}<span class="ml-1 text-sm text-gray-500 line-through">{{ m.money(product.old_price) }}</span>{% endif %}
+            </div>
+            {% if not product.in_stock %}
+            <span class="text-sm text-red-700">{{ translator.trans('out_of_stock') }}</span>
+            {% elseif product.has_options %}
+            <a href="/products/{{ product.slug|url_encode }}" class="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700">{{ translator.trans('choose_options') }}</a>
+            {% else %}
+            <form method="POST" action="/cart/add/{{ product.id }}" data-cart-add>
+                {{ csrf.field()|raw }}
+                <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700">
+                    {{ translator.trans('add_to_cart') }}
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</div>

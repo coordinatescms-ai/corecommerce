@@ -1,0 +1,162 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ translator.trans(banner ? 'banner_edit' : 'banner_add') }}{% endblock %}
+
+{% macro err(errors, params, key, translator) %}
+{% if errors[key] is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(errors[key], params[key]|default({})) }}</p>{% endif %}
+{% endmacro %}
+
+{% block content %}
+{% import _self as f %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans(banner ? 'banner_edit' : 'banner_add') }}</h1>
+    <a href="{{ back_url }}" class="text-sm text-slate-600 hover:text-slate-900">&larr; {{ translator.trans('banner_back') }}</a>
+</div>
+
+<form method="POST" enctype="multipart/form-data" novalidate class="max-w-4xl space-y-6" data-banner-edit data-max="{{ file_max_bytes }}"
+      data-msg-type="{{ translator.trans('error_image_type') }}" data-msg-size="{{ translator.trans('error_image_size', {size: file_max_mb}) }}"
+      action="{{ banner ? '/admin/settings/appearance/banners/' ~ banner.id : '/admin/settings/appearance/banners' }}">
+    {{ csrf.field()|raw }}
+    {% if errors is not empty %}<div class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}{% if errors.form is defined %} {{ translator.trans(errors.form, params.form|default({})) }}{% endif %}</div>{% endif %}
+
+    <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-1 text-lg font-semibold text-slate-900">{{ translator.trans('banner_pictures') }}</h2>
+        <p class="mb-4 text-sm text-slate-600">{{ translator.trans('banner_pictures_hint', {max_mb: file_max_mb}) }}</p>
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {% for kind in ['desktop', 'mobile'] %}
+            {% set size = sizes[kind] %}
+            {% set field = kind ~ '_image' %}
+            {% set current = kind == 'desktop' ? desktop_url : mobile_url %}
+            <div>
+                <label for="banner-{{ kind }}" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('banner_image_' ~ kind) }}{% if kind == 'desktop' and not banner %} *{% endif %}</label>
+                <p class="mb-2 text-xs text-slate-600">{{ translator.trans('banner_recommended', {rec: size.rec_w ~ '×' ~ size.rec_h, min: size.min_w ~ '×' ~ size.min_h}) }}</p>
+                <div data-preview class="mb-2 flex {{ kind == 'desktop' ? 'aspect-[16/5]' : 'aspect-square max-w-[12rem]' }} items-center justify-center overflow-hidden rounded border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400">
+                    {% if current %}<img src="{{ current }}" alt="" class="h-full w-full object-cover">{% else %}{{ translator.trans('banner_no_picture') }}{% endif %}
+                </div>
+                <input id="banner-{{ kind }}" name="{{ field }}" type="file" accept="image/jpeg,image/png,image/webp" data-file
+                       class="block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-blue-700" aria-invalid="{{ errors[field] is defined ? 'true' : 'false' }}">
+                <p class="mt-1 hidden text-sm text-red-600" role="alert" data-client-error></p>
+                {{ f.err(errors, params, field, translator) }}
+                {% if kind == 'mobile' %}
+                <p class="mt-1 text-xs text-slate-500">{{ translator.trans('banner_mobile_optional') }}</p>
+                {% if banner and mobile_url %}
+                <label class="mt-2 inline-flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" name="remove_mobile" value="1" class="rounded border-slate-300"> {{ translator.trans('banner_remove_mobile') }}</label>
+                {% endif %}
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="banner-preview-title">
+        <h2 id="banner-preview-title" class="mb-1 text-lg font-semibold text-slate-900">{{ translator.trans('banner_preview') }}</h2>
+        <p class="mb-4 text-sm text-slate-600">{{ translator.trans('banner_preview_hint') }}</p>
+        <div class="mx-auto w-[260px] rounded-[2rem] border-4 border-slate-800 bg-slate-100 p-2 shadow-md" data-phone data-existing-mobile="{{ mobile_url }}" data-existing-desktop="{{ desktop_url }}" data-label-wide="{{ translator.trans('banner_preview_wide') }}">
+            <div class="mx-auto mb-2 h-1.5 w-12 rounded-full bg-slate-800" aria-hidden="true"></div>
+            <div data-phone-screen class="flex items-center justify-center overflow-hidden rounded-lg bg-white text-xs text-slate-400 {{ mobile_url ? 'aspect-square' : 'aspect-[16/5]' }}">
+                {% if mobile_url or desktop_url %}<img src="{{ mobile_url ?: desktop_url }}" alt="" class="h-full w-full object-cover">{% else %}{{ translator.trans('banner_no_picture') }}{% endif %}
+            </div>
+            <p class="mt-2 text-center text-[11px] text-slate-500" data-phone-note>{{ mobile_url or not desktop_url ? '' : translator.trans('banner_preview_wide') }}</p>
+        </div>
+    </section>
+
+    <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('banner_period') }}</h2>
+        <p class="mb-4 text-sm text-slate-600">{{ translator.trans('banner_period_hint') }}</p>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+                <label for="banner-starts" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('banner_starts') }}</label>
+                <input id="banner-starts" name="starts" type="datetime-local" value="{{ values.starts }}" class="block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ errors.starts is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                {{ f.err(errors, params, 'starts', translator) }}
+            </div>
+            <div>
+                <label for="banner-ends" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('banner_ends') }}</label>
+                <input id="banner-ends" name="ends" type="datetime-local" value="{{ values.ends }}" class="block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ errors.ends is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                {{ f.err(errors, params, 'ends', translator) }}
+            </div>
+        </div>
+    </section>
+
+    <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-4 text-lg font-semibold text-slate-900">{{ translator.trans('banner_settings') }}</h2>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_10rem]">
+            <div>
+                <label for="banner-link" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('banner_link') }}</label>
+                <input id="banner-link" name="link" type="text" maxlength="{{ link_max }}" value="{{ values.link }}" placeholder="/category/sale" class="block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ errors.link is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                <p class="mt-1 text-xs text-slate-500">{{ translator.trans('banner_link_hint') }}</p>
+                {{ f.err(errors, params, 'link', translator) }}
+            </div>
+            <div>
+                <label for="banner-sort" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('banner_priority') }}</label>
+                <input id="banner-sort" name="sort" type="number" min="0" max="9999" value="{{ values.sort }}" class="block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ errors.sort is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                <p class="mt-1 text-xs text-slate-500">{{ translator.trans('banner_priority_hint') }}</p>
+                {{ f.err(errors, params, 'sort', translator) }}
+            </div>
+        </div>
+        <fieldset class="mt-5">
+            <legend class="mb-1 text-sm font-medium text-slate-800">{{ translator.trans('banner_alt') }}</legend>
+            <p class="mb-2 text-xs text-slate-500">{{ translator.trans('banner_alt_hint') }}</p>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {% for code, label in locales %}
+                <div>
+                    <label for="banner-alt-{{ code }}" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">{{ label }}</label>
+                    <input id="banner-alt-{{ code }}" name="alt[{{ code }}]" type="text" maxlength="{{ alt_max }}" value="{{ values.alt[code]|default('') }}" class="block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ errors['alt.' ~ code] is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                    {{ f.err(errors, params, 'alt.' ~ code, translator) }}
+                </div>
+                {% endfor %}
+            </div>
+        </fieldset>
+        <label class="mt-5 inline-flex items-center gap-2 text-sm font-medium text-slate-800">
+            <input type="checkbox" name="enabled" value="1" class="rounded border-slate-300"{% if values.enabled %} checked{% endif %}> {{ translator.trans('banner_enabled') }}
+        </label>
+    </section>
+
+    <div class="flex gap-3">
+        <button type="submit" class="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        <a href="{{ back_url }}" class="rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+    </div>
+</form>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-banner-edit]');
+    if (!form) return;
+    var max = parseInt(form.dataset.max, 10) || 0;
+    var phone = form.querySelector('[data-phone]');
+    var screen = phone ? phone.querySelector('[data-phone-screen]') : null;
+    var note = phone ? phone.querySelector('[data-phone-note]') : null;
+    var urls = { desktop: null, mobile: null };
+    function drawPhone() {
+        if (!screen) return;
+        var remove = form.querySelector('[name=remove_mobile]');
+        var mobile = urls.mobile || (remove && remove.checked ? '' : phone.dataset.existingMobile);
+        var src = mobile || urls.desktop || phone.dataset.existingDesktop;
+        var wide = !mobile;
+        screen.classList.toggle('aspect-square', !wide); screen.classList.toggle('aspect-[16/5]', wide);
+        if (src) { var img = screen.querySelector('img'); if (!img) { screen.textContent = ''; img = document.createElement('img'); img.alt = ''; img.className = 'h-full w-full object-cover'; screen.appendChild(img); } img.src = src; }
+        if (note) note.textContent = src && wide ? phone.dataset.labelWide : '';
+    }
+    var removeBox = form.querySelector('[name=remove_mobile]');
+    if (removeBox) removeBox.addEventListener('change', drawPhone);
+    form.querySelectorAll('[data-file]').forEach(function (input) {
+        input.addEventListener('change', function () {
+            var box = input.parentElement, error = box.querySelector('[data-client-error]'), preview = box.querySelector('[data-preview]');
+            var file = input.files[0], message = '';
+            if (file) {
+                if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) { message = form.dataset.msgType; }
+                else if (max && file.size > max) { message = form.dataset.msgSize; }
+            }
+            error.textContent = message; error.classList.toggle('hidden', message === '');
+            if (message) { input.value = ''; return; }
+            if (file && preview) {
+                var img = preview.querySelector('img');
+                if (!img) { preview.textContent = ''; img = document.createElement('img'); img.alt = ''; img.className = 'h-full w-full object-cover'; preview.appendChild(img); }
+                img.src = URL.createObjectURL(file);
+            }
+            urls[input.id === 'banner-mobile' ? 'mobile' : 'desktop'] = file ? URL.createObjectURL(file) : null;
+            drawPhone();
+        });
+    });
+})();
+</script>
+{% endblock %}

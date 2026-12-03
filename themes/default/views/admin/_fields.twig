@@ -1,0 +1,49 @@
+{# Admin form fields. `label`, `error`, `hint` are already translated. attrs: extra HTML attributes (true = boolean attribute). #}
+{% macro attributes(attrs) %}{% for key, attr in attrs %}{% if attr is same as(true) %} {{ key }}{% elseif attr is not same as(false) %} {{ key }}="{{ attr }}"{% endif %}{% endfor %}{% endmacro %}
+
+{% macro input(id, name, label, value, error, attrs, hint, prefix) %}
+{% import _self as f %}
+<div class="mb-5">
+    <label for="{{ id }}" class="block text-sm font-medium text-slate-700 mb-1">{{ label }}{% if attrs.required is defined %}<span class="text-red-500" aria-hidden="true"> *</span>{% endif %}</label>
+    <div class="flex rounded-md shadow-sm">
+        {% if prefix %}<span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-slate-300 bg-slate-50 text-slate-500 text-sm whitespace-nowrap">{{ prefix }}</span>{% endif %}
+        <input id="{{ id }}" name="{{ name }}" type="{{ attrs.type|default('text') }}" value="{{ value }}"
+               class="block w-full min-w-0 border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ prefix ? 'rounded-r-md' : 'rounded-md' }} {{ error ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}"
+               aria-invalid="{{ error ? 'true' : 'false' }}" aria-describedby="{{ id }}-error{% if hint %} {{ id }}-hint{% endif %}"{{ f.attributes(attrs|filter((v, k) => k != 'type')) }}>
+    </div>
+    {% if hint %}<p id="{{ id }}-hint" class="mt-1 text-xs text-slate-500">{{ hint }}</p>{% endif %}
+    <p id="{{ id }}-error" class="mt-1 text-sm text-red-600{% if not error %} hidden{% endif %}" role="alert">{{ error }}</p>
+</div>
+{% endmacro %}
+
+{% macro textarea(id, name, label, value, error, attrs, hint, counter) %}
+{% import _self as f %}
+<div class="mb-5">
+    <div class="flex items-baseline justify-between gap-2 mb-1">
+        <label for="{{ id }}" class="block text-sm font-medium text-slate-700">{{ label }}</label>
+        {% if counter %}<span class="text-xs text-slate-500" data-counter-for="{{ id }}" data-max="{{ counter.max }}" data-recommended="{{ counter.recommended|default(0) }}" aria-live="polite"></span>{% endif %}
+    </div>
+    <textarea id="{{ id }}" name="{{ name }}"
+              class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 {{ error ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}"
+              aria-invalid="{{ error ? 'true' : 'false' }}" aria-describedby="{{ id }}-error{% if hint %} {{ id }}-hint{% endif %}"{{ f.attributes(attrs) }}>{{ value }}</textarea>
+    {% if hint %}<p id="{{ id }}-hint" class="mt-1 text-xs text-slate-500">{{ hint }}</p>{% endif %}
+    <p id="{{ id }}-error" class="mt-1 text-sm text-red-600{% if not error %} hidden{% endif %}" role="alert">{{ error }}</p>
+</div>
+{% endmacro %}
+
+{# options: [{value, label}] #}
+{% macro select(id, name, label, selected, options, error, hint, attrs) %}
+{% import _self as f %}
+<div class="mb-5">
+    <label for="{{ id }}" class="block text-sm font-medium text-slate-700 mb-1">{{ label }}</label>
+    <select id="{{ id }}" name="{{ name }}"
+            class="block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 {{ error ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}"
+            aria-invalid="{{ error ? 'true' : 'false' }}" aria-describedby="{{ id }}-error{% if hint %} {{ id }}-hint{% endif %}"{{ f.attributes(attrs|default({})) }}>
+        {% for option in options %}
+        <option value="{{ option.value }}"{% if option.value|e == selected|e %} selected{% endif %}{% if option.disabled is defined and option.disabled %} disabled{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+    </select>
+    {% if hint %}<p id="{{ id }}-hint" class="mt-1 text-xs text-slate-500">{{ hint }}</p>{% endif %}
+    <p id="{{ id }}-error" class="mt-1 text-sm text-red-600{% if not error %} hidden{% endif %}" role="alert">{{ error }}</p>
+</div>
+{% endmacro %}

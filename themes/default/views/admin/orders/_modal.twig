@@ -1,0 +1,257 @@
+{# One order, as a fragment for the modal of the orders page. order = null: the form of a new order. #}
+{% set is_new = order is null %}
+{% set cls = 'block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 read-only:bg-slate-50' %}
+{% macro field(id, name, label, value, error, attrs) %}
+<div class="mb-4">
+    <label for="{{ id }}" class="mb-1 block text-sm font-medium text-slate-700">{{ label }}{% if attrs.required|default(false) %}<span class="text-red-500" aria-hidden="true"> *</span>{% endif %}</label>
+    <input id="{{ id }}" name="{{ name }}" type="{{ attrs.type|default('text') }}" value="{{ value }}" maxlength="{{ attrs.max|default(190) }}" autocomplete="{{ attrs.auto|default('off') }}"{% if attrs.mode is defined %} inputmode="{{ attrs.mode }}"{% endif %}{% if attrs.data is defined %} {{ attrs.data }}{% endif %}
+           class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="{{ name }}"></p>
+</div>
+{% endmacro %}
+{% import _self as f %}
+
+<form method="POST" action="{{ is_new ? '/admin/orders' : '/admin/orders/' ~ order.id }}" novalidate data-order-form data-fmt="{{ currency.toArray()|json_encode }}" data-editable="{{ can_edit ? '1' : '0' }}">
+    {{ csrf.field()|raw }}
+    {% if is_new and v.user_id %}<input type="hidden" name="user_id" value="{{ v.user_id }}">{% endif %}
+    <div class="mb-4 flex items-start justify-between gap-3">
+        <div class="min-w-0">
+            <h2 class="text-lg font-semibold text-slate-900 break-words">
+                {% if is_new %}{{ translator.trans('orders_new_title') }}{% else %}{{ translator.trans('orders_card_title', {id: order.id}) }}{% endif %}
+            </h2>
+            {% if not is_new %}
+            <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold {{ badges[order.status] }}">{{ translator.trans('order_status_' ~ order.status) }}</span>
+                <span>{{ locale.formatDateTime(order.created_at) }}</span>
+                {% if order.user_id %}<span>&middot; {{ translator.trans('orders_registered') }}</span>{% endif %}
+            </p>
+            {% endif %}
+        </div>
+        <button type="button" data-order-close class="-mr-1 -mt-1 rounded-md p-1 text-2xl leading-none text-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="{{ translator.trans('close') }}">&times;</button>
+    </div>
+
+    <div class="mb-4 hidden rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert" data-form-error></div>
+
+    {% if not can_edit and not is_new %}
+    <p class="mb-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">{{ translator.trans('orders_locked_hint') }}</p>
+    {% endif %}
+
+    <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+        {{ f.field('om-name', 'customer_name', translator.trans('checkout_name'), v.customer_name, '', {required: true, max: limits.name, auto: 'name'}) }}
+        {{ f.field('om-email', 'customer_email', translator.trans('checkout_email'), v.customer_email, '', {type: 'email', max: limits.email, auto: 'email'}) }}
+        {% set phone_attr = 'data-order-phone' %}
+        {{ f.field('om-phone', 'customer_phone', translator.trans('checkout_phone'), v.customer_phone, '', {type: 'tel', max: 40, auto: 'tel', mode: 'tel', data: phone_attr}) }}
+        <div class="mb-4">
+            <label for="om-country" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('checkout_country') }}{% if is_new %}<span class="text-red-500" aria-hidden="true"> *</span>{% endif %}</label>
+            {% if is_new %}
+            <select id="om-country" name="country" data-order-country class="{{ cls }} bg-white">
+                {% for o in country_options %}<option value="{{ o.value }}"{{ o.value == v.country ? ' selected' : '' }}>{{ o.label }}</option>{% endfor %}
+            </select>
+            {% else %}
+            <input id="om-country" type="text" value="{{ v.country }}" readonly data-order-country class="{{ cls }}">
+            {% endif %}
+            <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="country"></p>
+        </div>
+    </div>
+
+    <div class="mb-4">
+        <label for="om-address" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('checkout_address') }}</label>
+        <textarea id="om-address" name="shipping_address" rows="2" maxlength="{{ limits.address }}" class="{{ cls }}">{{ v.shipping_address }}</textarea>
+        <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="shipping_address"></p>
+    </div>
+
+    <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-3">
+        <div class="mb-4">
+            <label for="om-delivery" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('checkout_delivery') }}{% if is_new %}<span class="text-red-500" aria-hidden="true"> *</span>{% endif %}</label>
+            {% if is_new %}
+            <select id="om-delivery" name="delivery_method_id" data-order-delivery class="{{ cls }} bg-white">
+                <option value="">{{ translator.trans('orders_choose') }}</option>
+                {% for m in methods.delivery %}<option value="{{ m.id }}" data-price="{{ m.price }}">{{ m.name }}</option>{% endfor %}
+            </select>
+            {% else %}
+            <input id="om-delivery" type="text" value="{{ order.delivery_method_name }}" readonly class="{{ cls }}">
+            {% endif %}
+            <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="delivery_method_id"></p>
+        </div>
+        <div class="mb-4">
+            <label for="om-delivery-cost" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('orders_delivery_cost') }} ({{ currency.symbol }})</label>
+            <input id="om-delivery-cost" name="delivery_cost" type="text" inputmode="decimal" value="{{ v.delivery_cost }}" maxlength="13" autocomplete="off" data-order-delivery-cost{{ can_edit ? '' : ' readonly' }} class="{{ cls }}">
+            <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="delivery_cost"></p>
+        </div>
+        <div class="mb-4">
+            <label for="om-payment" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('checkout_payment') }}{% if is_new %}<span class="text-red-500" aria-hidden="true"> *</span>{% endif %}</label>
+            {% if is_new %}
+            <select id="om-payment" name="payment_method_id" class="{{ cls }} bg-white">
+                <option value="">{{ translator.trans('orders_choose') }}</option>
+                {% for m in methods.payment %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}
+            </select>
+            {% else %}
+            <input id="om-payment" type="text" value="{{ order.payment_method_name }}" readonly class="{{ cls }}">
+            {% endif %}
+            <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="payment_method_id"></p>
+        </div>
+    </div>
+
+    <section class="mb-4" aria-labelledby="om-lines-title">
+        <h3 id="om-lines-title" class="mb-2 text-sm font-semibold text-slate-900">{{ translator.trans('orders_products') }}</h3>
+        {% if can_edit %}
+        <div class="relative mb-3">
+            <label for="om-search" class="sr-only">{{ translator.trans('orders_products_search') }}</label>
+            <input id="om-search" type="search" autocomplete="off" maxlength="100" placeholder="{{ translator.trans('orders_products_search') }}" data-order-search class="{{ cls }}">
+            <ul class="absolute z-10 mt-1 hidden max-h-60 w-full overflow-auto rounded-md border border-slate-200 bg-white text-sm shadow-lg" data-order-results role="listbox"></ul>
+        </div>
+        {% endif %}
+        <div class="relative overflow-x-auto rounded-md border border-slate-200">
+            <table class="w-full min-w-[560px] text-sm">
+                <thead>
+                    <tr class="border-b border-slate-200 text-left text-slate-600">
+                        <th scope="col" class="px-3 py-2 font-semibold">{{ translator.trans('product') }}</th>
+                        <th scope="col" class="w-28 px-3 py-2 font-semibold">{{ translator.trans('price') }}</th>
+                        <th scope="col" class="w-24 px-3 py-2 font-semibold">{{ translator.trans('quantity') }}</th>
+                        <th scope="col" class="w-28 px-3 py-2 text-right font-semibold">{{ translator.trans('total') }}</th>
+                        {% if can_edit %}<th scope="col" class="w-10 px-2 py-2"><span class="sr-only">{{ translator.trans('delete') }}</span></th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody data-order-lines>
+                    {% for item in v.items %}
+                    <tr class="border-b border-slate-100 last:border-0" data-line data-variant="{{ item.variant_id }}">
+                        <td class="px-3 py-2">
+                            <input type="hidden" data-f="variant_id" value="{{ item.variant_id }}">
+                            <span class="font-medium text-slate-900 break-words">{{ item.name }}</span>
+                            {% if item.options %}<span class="block text-xs text-slate-500 break-words">{{ item.options|join(', ') }}</span>{% endif %}
+                            <span class="block text-xs text-slate-400 break-all">{{ item.sku }}</span>
+                        </td>
+                        <td class="px-3 py-2"><input type="text" inputmode="decimal" data-f="price" value="{{ item.price }}" maxlength="13" aria-label="{{ translator.trans('price') }}"{{ can_edit ? '' : ' readonly' }} class="{{ cls }}"></td>
+                        <td class="px-3 py-2"><input type="text" inputmode="numeric" data-f="quantity" value="{{ item.quantity }}" maxlength="4" aria-label="{{ translator.trans('quantity') }}"{{ can_edit ? '' : ' readonly' }} class="{{ cls }}"></td>
+                        <td class="px-3 py-2 text-right whitespace-nowrap text-slate-900" data-line-total></td>
+                        {% if can_edit %}<td class="px-2 py-2 text-right"><button type="button" data-line-remove class="rounded-md p-1 text-xl leading-none text-slate-400 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-500" aria-label="{{ translator.trans('delete') }}">&times;</button></td>{% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="lines"></p>
+        <p class="mt-2 hidden text-center text-sm text-slate-500" data-order-no-lines>{{ translator.trans('orders_products_none') }}</p>
+    </section>
+
+    <dl class="mb-4 ml-auto max-w-xs space-y-1 text-sm">
+        <div class="flex justify-between gap-3"><dt class="text-slate-600">{{ translator.trans('orders_subtotal') }}</dt><dd class="font-medium text-slate-900" data-order-subtotal></dd></div>
+        {% if not is_new %}
+        {% for row in order.lines %}
+        <div class="flex justify-between gap-3"><dt class="text-slate-600">{{ row.label }}{% if row.included %} <span class="text-xs text-slate-400">({{ translator.trans('checkout_tax_included_short') }})</span>{% endif %}</dt><dd class="font-medium {{ row.type == 'discount' ? 'text-green-700' : 'text-slate-900' }}">{{ locale.formatCurrency(row.cents / 100, order.currency) }}</dd></div>
+        {% endfor %}
+        <div class="flex justify-between gap-3 border-t border-slate-200 pt-1"><dt class="font-semibold text-slate-900">{{ translator.trans('total') }}</dt><dd class="font-semibold text-slate-900" data-order-stored-total>{{ locale.formatCurrency(order.total, order.currency) }}</dd></div>
+        {% endif %}
+    </dl>
+    {% if can_edit %}<p class="mb-4 text-xs text-slate-500">{{ translator.trans('orders_total_hint') }}</p>{% endif %}
+
+    <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+        <div class="mb-4">
+            <label for="om-status" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('orders_status') }}</label>
+            <select id="om-status" name="status" class="{{ cls }} bg-white">
+                {% if is_new %}<option value="">{{ translator.trans('orders_status_auto') }}</option>{% endif %}
+                {% for s in statuses %}<option value="{{ s }}"{{ s == v.status ? ' selected' : '' }}>{{ translator.trans('order_status_' ~ s) }}</option>{% endfor %}
+            </select>
+            <p class="mt-1 text-xs text-slate-500">{{ translator.trans('orders_status_hint') }}</p>
+            <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="status"></p>
+        </div>
+        <div class="mb-4">
+            <label for="om-comment" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('checkout_comment') }}</label>
+            <textarea id="om-comment" name="comment" rows="2" maxlength="{{ limits.comment }}" class="{{ cls }}">{{ v.comment }}</textarea>
+            <p class="mt-1 hidden text-sm text-red-600" role="alert" data-error-for="comment"></p>
+        </div>
+    </div>
+
+    {% if not is_new and payments %}
+    <section class="mb-4" aria-labelledby="om-pay-title">
+        <h3 id="om-pay-title" class="mb-2 text-sm font-semibold text-slate-900">{{ translator.trans('orders_payments') }}</h3>
+        <ul class="space-y-2">
+            {% for p in payments %}
+            <li class="rounded-md border border-slate-200 p-3 text-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-medium text-slate-900 break-words">{{ p.gateway_label ? translator.trans(p.gateway_label) : p.gateway }}</span>
+                    <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ p.status == 'paid' ? 'bg-green-100 text-green-800' : (p.status == 'failed' ? 'bg-red-100 text-red-800' : (p.status == 'refunded' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700')) }}">{{ translator.trans('payment_status_' ~ p.status) }}{% if p.status == 'paid' and p.refunded_cents > 0 %} &middot; {{ translator.trans('orders_payment_partially_refunded') }}{% endif %}</span>
+                </div>
+                <p class="mt-1 text-slate-600">{{ p.amount }} {{ p.currency }} &middot; <span class="text-xs text-slate-500">{{ locale.formatDateTime(p.paid_at ?: p.created_at) }}</span></p>
+                <p class="mt-0.5 text-xs text-slate-500 break-all">{{ translator.trans('orders_payment_reference') }}: <span class="font-mono">{{ p.reference }}</span>{% if p.external_id %} &middot; {{ translator.trans('orders_payment_external_id') }}: <span class="font-mono">{{ p.external_id }}</span>{% endif %}</p>
+                {% if p.message %}<p class="mt-0.5 text-xs text-slate-500 break-words">{{ p.message }}</p>{% endif %}
+                {% if p.refunds %}
+                <p class="mt-1 text-xs font-medium text-slate-700">{{ translator.trans('orders_payment_refunded_total', {refunded: p.refunded, total: p.amount ~ ' ' ~ p.currency}) }}</p>
+                <ul class="mt-0.5 space-y-0.5 text-xs text-slate-500">
+                    {% for r in p.refunds %}<li>&minus;{{ r.amount }} {{ r.currency }} &middot; {{ locale.formatDateTime(r.created_at) }} &middot; {{ r.source == 'admin' and r.admin_id ? translator.trans('orders_payment_refund_source_admin', {id: r.admin_id}) : translator.trans('orders_payment_refund_source_' ~ r.source) }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+                {% if p.can_refund %}
+                <div class="mt-2 flex flex-wrap items-end gap-2" data-payment-refund-box>
+                    <div>
+                        <label for="om-refund-{{ p.id }}" class="mb-0.5 block text-xs font-medium text-slate-600">{{ translator.trans('orders_payment_refund_amount') }}, {{ p.currency }}</label>
+                        <input id="om-refund-{{ p.id }}" type="text" inputmode="decimal" autocomplete="off" maxlength="13" value="{{ p.left }}" data-payment-refund-amount class="w-32 rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-slate-500 focus:outline-none">
+                    </div>
+                    <button type="button" data-payment-refund="/admin/orders/{{ order.id }}/payments/{{ p.id }}/refund" data-confirm="{{ translator.trans('orders_payment_refund_confirm', {amount: ':amount ' ~ p.currency}) }}" class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50">{{ translator.trans('orders_payment_refund') }}</button>
+                </div>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('orders_payment_refund_note') }}</p>
+    </section>
+    {% endif %}
+
+    {% if not is_new %}
+    <section class="mb-4" aria-labelledby="om-ship-title">
+        <h3 id="om-ship-title" class="mb-2 text-sm font-semibold text-slate-900">{{ translator.trans('orders_shipments') }}</h3>
+        {% if order.shipments is empty %}
+        <p class="text-sm text-slate-500">{{ translator.trans('orders_shipments_none') }}</p>
+        {% else %}
+        <ul class="space-y-2">
+            {% for sh in order.shipments %}
+            <li class="rounded-md border border-slate-200 p-3 text-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-medium text-slate-900 break-words">{{ sh.method_name }}</span>
+                    <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ sh.status == 'created' ? 'bg-green-100 text-green-800' : (sh.status == 'failed' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700') }}">{{ translator.trans('shipment_status_' ~ sh.status) }}</span>
+                </div>
+                {% if sh.destination_lines %}
+                <dl class="mt-1 space-y-0.5 text-slate-600">
+                    {% for line in sh.destination_lines %}<div class="flex flex-wrap gap-x-2"><dt class="text-slate-500">{{ translator.trans(line.label) }}:</dt><dd class="text-slate-900 break-words">{{ line.value }}</dd></div>{% endfor %}
+                    {% if sh.recipient_name or sh.recipient_phone %}<div class="flex flex-wrap gap-x-2"><dt class="text-slate-500">{{ translator.trans('orders_recipient') }}:</dt><dd class="text-slate-900 break-words">{{ sh.recipient_name }} {{ sh.recipient_phone }}</dd></div>{% endif %}
+                </dl>
+                {% endif %}
+                {% if sh.tracking_number %}<p class="mt-1 text-slate-600">{{ translator.trans('orders_waybill') }}: <span class="font-mono text-slate-900 break-all">{{ sh.tracking_number }}</span>{% if sh.label_url and sh.label_url starts with 'https://' %} &middot; <a href="{{ sh.label_url }}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline">{{ translator.trans('orders_label') }}</a>{% endif %}</p>{% endif %}
+                {% if sh.delivery_status %}
+                <p class="mt-1 flex flex-wrap items-center gap-2 text-slate-600">
+                    <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ delivery_badges[sh.delivery_status]|default('bg-slate-100 text-slate-700') }}">{{ translator.trans('tracking_status_' ~ sh.delivery_status) }}</span>
+                    {% if sh.delivery_status_text %}<span class="break-words text-slate-900">{{ sh.delivery_status_text }}</span>{% endif %}
+                    {% if sh.status_checked_at %}<span class="text-xs text-slate-500">{{ translator.trans('orders_tracking_checked') }}: {{ locale.formatDateTime(sh.status_checked_at) }}</span>{% endif %}
+                </p>
+                {% endif %}
+                {% if sh.can_track or sh.can_print %}
+                <div class="mt-2 flex flex-wrap gap-2">
+                    {% if sh.can_track %}<button type="button" data-shipment-retry="/admin/orders/{{ order.id }}/shipments/{{ sh.id }}/sync" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('orders_shipment_sync') }}</button>{% endif %}
+                    {% if sh.can_print %}<a href="/admin/orders/{{ order.id }}/shipments/{{ sh.id }}/label" target="_blank" rel="noopener" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('orders_shipment_print') }}</a>{% endif %}
+                </div>
+                {% endif %}
+                {% if sh.status == 'failed' %}
+                {% if sh.last_error %}<p class="mt-1 text-red-700 break-words">{{ sh.last_error }}</p>{% endif %}
+                <button type="button" data-shipment-retry="/admin/orders/{{ order.id }}/shipments/{{ sh.id }}/retry" class="mt-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('orders_shipment_retry') }}</button>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+        <div>
+            {% if not is_new and order.deletable %}
+            <button type="button" data-order-delete="/admin/orders/{{ order.id }}/delete" class="rounded-md border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500">{{ translator.trans('orders_delete') }}</button>
+            {% elseif not is_new %}
+            <span class="text-xs text-slate-500">{{ translator.trans('orders_delete_blocked') }}</span>
+            {% endif %}
+        </div>
+        <div class="flex gap-2">
+            <button type="button" data-order-close class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</button>
+            <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans(is_new ? 'orders_create' : 'save') }}</button>
+        </div>
+    </div>
+</form>

@@ -1,0 +1,190 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ translator.trans('admin_menu_stock') }}{% endblock %}
+
+{% block content %}
+{% set v = failure is not null ? failure.values : {sku: '', quantity: '', type: 'add', comment: '', location: ''} %}
+{% set tv = transfer_failure is not null ? transfer_failure.values : {sku: '', quantity: '', from: '', to: '', comment: ''} %}
+{% set locmap = {} %}
+{% for l in locations %}{% set locmap = locmap|merge({('l' ~ l.id): l}) %}{% endfor %}
+{% set active_locations = locations|filter(l => l.is_active) %}
+{% macro fieldError(failure, field) %}{% if failure is not null and failure.field == field %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(failure.error, failure.params) }}</p>{% endif %}{% endmacro %}
+{% import _self as f %}
+{% set cls = 'block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 ' %}
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_stock') }}</h1>
+    {% if locations_enabled %}
+    <a href="/admin/stock/locations" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('stock_locations_manage') }}</a>
+    {% endif %}
+</div>
+<p class="mb-6 text-sm text-slate-600 max-w-3xl">{{ translator.trans('stock_hint') }}</p>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm mb-6" aria-labelledby="stock-quick">
+    <h2 id="stock-quick" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('stock_quick') }}</h2>
+    <form method="POST" action="/admin/stock/adjust" class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start" novalidate>
+        {{ csrf.field()|raw }}
+        <div>
+            <label for="st-sku" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_sku') }}</label>
+            <input id="st-sku" name="sku" type="text" maxlength="{{ sku_max }}" required autocomplete="off" spellcheck="false" value="{{ v.sku }}"
+                   class="{{ cls }}{{ failure is not null and failure.field == 'sku' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+            {{ f.fieldError(failure, 'sku') }}
+        </div>
+        <div>
+            <label for="st-qty" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('quantity') }}</label>
+            <input id="st-qty" name="quantity" type="text" inputmode="numeric" maxlength="9" required autocomplete="off" value="{{ v.quantity }}"
+                   class="{{ cls }}{{ failure is not null and failure.field == 'quantity' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+            {{ f.fieldError(failure, 'quantity') }}
+        </div>
+        <div>
+            <label for="st-type" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_type') }}</label>
+            <select id="st-type" name="type" class="{{ cls }}border-slate-300 bg-white focus:ring-blue-500">
+                {% for t in ['add', 'subtract', 'set'] %}
+                <option value="{{ t }}"{{ v.type == t ? ' selected' : '' }}>{{ translator.trans('stock_type_' ~ t) }}</option>
+                {% endfor %}
+            </select>
+            {{ f.fieldError(failure, 'type') }}
+        </div>
+        {% if locations_enabled %}
+        <div>
+            <label for="st-location" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_location') }}</label>
+            <select id="st-location" name="location" class="{{ cls }}{{ failure is not null and failure.field == 'location' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }} bg-white">
+                <option value="">{{ translator.trans('stock_location_auto') }}</option>
+                {% for l in active_locations %}
+                <option value="{{ l.id }}"{{ v.location == l.id|e ? ' selected' : '' }}>{{ l.name != '' ? l.name : translator.trans('stock_location_default_name') }}</option>
+                {% endfor %}
+            </select>
+            {{ f.fieldError(failure, 'location') }}
+        </div>
+        {% endif %}
+        <div class="sm:col-span-2 lg:col-span-3">
+            <label for="st-comment" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_comment') }}</label>
+            <input id="st-comment" name="comment" type="text" maxlength="{{ comment_max }}" autocomplete="off" value="{{ v.comment }}"
+                   class="{{ cls }}{{ failure is not null and failure.field == 'comment' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+            {{ f.fieldError(failure, 'comment') }}
+        </div>
+        <div class="sm:col-span-2 lg:col-span-1 lg:pt-6">
+            <button type="submit" class="w-full rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('stock_apply') }}</button>
+        </div>
+    </form>
+    <p class="px-5 pb-4 -mt-2 text-xs text-slate-500">{{ translator.trans('stock_set_hint') }}{% if locations_enabled %} {{ translator.trans('stock_location_hint') }}{% endif %}</p>
+</section>
+
+{% if can_transfer and active_locations|length > 1 %}
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm mb-6" aria-labelledby="stock-transfer">
+    <h2 id="stock-transfer" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('stock_transfer') }}</h2>
+    <form method="POST" action="/admin/stock/transfer" class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start" novalidate>
+        {{ csrf.field()|raw }}
+        <div>
+            <label for="tr-sku" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_sku') }}</label>
+            <input id="tr-sku" name="sku" type="text" maxlength="{{ sku_max }}" required autocomplete="off" spellcheck="false" value="{{ tv.sku }}"
+                   class="{{ cls }}{{ transfer_failure is not null and transfer_failure.field == 'sku' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+            {{ f.fieldError(transfer_failure, 'sku') }}
+        </div>
+        <div>
+            <label for="tr-qty" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('quantity') }}</label>
+            <input id="tr-qty" name="quantity" type="text" inputmode="numeric" maxlength="9" required autocomplete="off" value="{{ tv.quantity }}"
+                   class="{{ cls }}{{ transfer_failure is not null and transfer_failure.field == 'quantity' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+            {{ f.fieldError(transfer_failure, 'quantity') }}
+        </div>
+        <div>
+            <label for="tr-from" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_transfer_from') }}</label>
+            <select id="tr-from" name="from" class="{{ cls }}border-slate-300 bg-white focus:ring-blue-500">
+                {% for l in locations %}<option value="{{ l.id }}"{{ tv.from == l.id|e ? ' selected' : '' }}>{{ l.name != '' ? l.name : translator.trans('stock_location_default_name') }}</option>{% endfor %}
+            </select>
+            {{ f.fieldError(transfer_failure, 'from') }}
+        </div>
+        <div>
+            <label for="tr-to" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_transfer_to') }}</label>
+            <select id="tr-to" name="to" class="{{ cls }}border-slate-300 bg-white focus:ring-blue-500">
+                {% for l in active_locations %}<option value="{{ l.id }}"{{ tv.to == l.id|e ? ' selected' : '' }}>{{ l.name != '' ? l.name : translator.trans('stock_location_default_name') }}</option>{% endfor %}
+            </select>
+            {{ f.fieldError(transfer_failure, 'to') }}
+        </div>
+        <div class="sm:col-span-2 lg:col-span-3">
+            <label for="tr-comment" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_comment') }}</label>
+            <input id="tr-comment" name="comment" type="text" maxlength="{{ comment_max }}" autocomplete="off" value="{{ tv.comment }}"
+                   class="{{ cls }}border-slate-300 focus:ring-blue-500">
+            {{ f.fieldError(transfer_failure, 'comment') }}
+        </div>
+        <div class="sm:col-span-2 lg:col-span-1 lg:pt-6">
+            <button type="submit" class="w-full rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('stock_transfer_apply') }}</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm mb-6" aria-labelledby="stock-current">
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="stock-current" class="text-lg font-semibold text-slate-900">{{ translator.trans('stock_current') }}</h2>
+        <form method="GET" action="/admin/stock" class="flex gap-2 w-full sm:w-auto" role="search">
+            <label for="stock-q" class="sr-only">{{ translator.trans('stock_search') }}</label>
+            <input id="stock-q" name="q" type="search" value="{{ search }}" maxlength="100" placeholder="{{ translator.trans('stock_search') }}"
+                   class="block w-full sm:w-72 rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button type="submit" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('search') }}</button>
+        </form>
+    </div>
+    {% if levels.rows is empty %}
+    <p class="px-5 py-10 text-center text-slate-500">{{ translator.trans(search != '' ? 'stock_search_empty' : 'stock_empty') }}</p>
+    {% else %}
+    <div class="relative overflow-x-auto">
+        <table class="w-full min-w-[640px] text-sm">
+            <thead>
+                <tr class="text-left text-slate-600 border-b border-slate-200">
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('stock_product') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('stock_sku') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('stock_on_hand') }}</th>
+                    {% if locations_enabled and locations|length > 1 %}<th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('stock_location') }}</th>{% endif %}
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('stock_reserved') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('stock_available') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in levels.rows %}
+                <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                    <td class="px-5 py-3">
+                        <a href="/admin/products/{{ row.product_id }}/edit" class="font-medium text-slate-900 hover:text-blue-600 break-words">{{ row.name }}</a>
+                        {% if row.options %}<div class="text-xs text-slate-500 break-words">{{ row.options }}</div>{% endif %}
+                        {% if not row.is_active %}<span class="inline-block mt-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{{ translator.trans('stock_inactive') }}</span>{% endif %}
+                    </td>
+                    <td class="px-5 py-3 text-slate-700 break-all"><a href="/admin/stock/movements?sku={{ row.sku|url_encode }}" class="hover:text-blue-600">{{ row.sku }}</a></td>
+                    <td class="px-5 py-3 text-right text-slate-900">{{ row.on_hand }}</td>
+                    {% if locations_enabled and locations|length > 1 %}
+                    <td class="px-5 py-3 text-xs text-slate-600">
+                        {% for lid, qty in row.split %}{% set loc = locmap['l' ~ lid] ?? null %}{% if loc %}<span class="inline-block rounded bg-slate-100 px-2 py-0.5 mr-1 mb-1 whitespace-nowrap">{{ loc.name != '' ? loc.name : translator.trans('stock_location_default_name') }}: {{ qty }}</span>{% endif %}{% endfor %}
+                    </td>
+                    {% endif %}
+                    <td class="px-5 py-3 text-right {{ row.reserved > 0 ? 'text-blue-700 font-medium' : 'text-slate-400' }}">{{ row.reserved }}</td>
+                    <td class="px-5 py-3 text-right whitespace-nowrap">
+                        <span class="inline-block min-w-[2.5rem] rounded-full px-2.5 py-0.5 text-xs font-semibold {{ row.available < 1 ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700' }}">{{ row.available }}</span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if levels.pages > 1 %}
+    <nav class="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 text-sm" aria-label="{{ translator.trans('pagination') }}">
+        <span class="text-slate-500">{{ translator.trans('pagination_summary', {page: levels.page, pages: levels.pages, total: levels.total}) }}</span>
+        <span class="flex gap-2">
+            {% set query = search != '' ? '&q=' ~ search|url_encode : '' %}
+            {% if levels.page > 1 %}<a href="/admin/stock?page={{ levels.page - 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">&larr; {{ translator.trans('previous') }}</a>{% endif %}
+            {% if levels.page < levels.pages %}<a href="/admin/stock?page={{ levels.page + 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">{{ translator.trans('next') }} &rarr;</a>{% endif %}
+        </span>
+    </nav>
+    {% endif %}
+    {% endif %}
+</section>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="stock-recent">
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="stock-recent" class="text-lg font-semibold text-slate-900">{{ translator.trans('stock_recent') }}</h2>
+        <a href="/admin/stock/movements" class="text-sm text-blue-600 hover:underline">{{ translator.trans('stock_all_movements') }}</a>
+    </div>
+    {% if recent is empty %}
+    <p class="px-5 py-10 text-center text-slate-500">{{ translator.trans('stock_no_movements') }}</p>
+    {% else %}
+    {% include 'admin/stock/_movements_table.twig' with {rows: recent} %}
+    {% endif %}
+</section>
+{% endblock %}

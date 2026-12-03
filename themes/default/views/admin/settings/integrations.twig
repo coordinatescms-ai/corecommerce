@@ -1,0 +1,26 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+<div class="space-y-6 max-w-5xl">
+    <p class="text-sm text-slate-600">{{ translator.trans('integrations_hint') }}</p>
+    <div id="integrations-toolbar" class="flex flex-wrap gap-2" hidden>
+        <button type="button" data-integrations="open" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('integrations_expand_all') }}</button>
+        <button type="button" data-integrations="close" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('integrations_collapse_all') }}</button>
+    </div>
+    {% set blocks = slot('integrations_blocks') %}
+    {% if blocks|trim is empty %}
+    <p class="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">{{ translator.trans('integrations_empty') }}</p>
+    {% else %}
+    <div id="integrations-list" class="space-y-3">{{ blocks|raw }}</div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset_url('/assets/js/integrations.js') }}"></script>
+{% endblock %}

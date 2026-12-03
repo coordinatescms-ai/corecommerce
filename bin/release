@@ -1,0 +1,393 @@
+#!/usr/bin/env php
+<?php
+
+// Release tool for the person who publishes CoreCommerce updates (a shop owner never needs it).
+//
+//   php bin/release keygen --out=release.key
+//       Makes an Ed25519 key pair. The PRIVATE key is written to the file (keep it secret, never in the project, never in git);
+//       the PUBLIC key is printed: put it into src/Update/TrustedKeys.php (BUILT_IN) once, before the first release.
+//
+//   php bin/release build --key=release.key --out=release-out [--changelog=changelog.json] [--min-php=8.1] [--security] [--plugins-min=stripe=1.2.0,liqpay=1.1.0]
+//                         [--previous=old.zip|old-manifest.json] [--base-url=https://host/remote] [--root=/path/to/project]
+//       Packs the core files of the project (see src/Update/UpdatePaths.php) into release-out/packages/corecommerce-<version>.zip,
+//       signs the manifest (the sha256 and size of every file) and adds the release to release-out/updates.json.
+//       Upload the whole release-out folder to the update server (the address set in config.php → 'updates' → 'server_url').
+//       The version is taken from version.json. changelog.json: {"uk": ["..."], "en": ["..."], "de": ["..."]}.
+//       --previous (the zip or manifest.json of the previous release) fills the list of files to delete on the shop.
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+$tool = realpath(__DIR__ . '/..') ?: dirname(__DIR__);
+$options = [];
+
+foreach (array_slice($argv, 2) as $arg) {
+    if (preg_match('/^--([a-z-]+)(?:=(.*))?$/s', $arg, $m)) {
+        $options[$m[1]] = $m[2] ?? '1';
+    }
+}
+
+$root = isset($options['root']) ? (realpath($options['root']) ?: '') : $tool;
+
+if ($root === '' || !is_file($root . '/version.json')) {
+    fail('Project root not found (no version.json): ' . ($options['root'] ?? $tool));
+}
+
+// the release code of the project being packed (not the one of the tool, when --root is another project)
+spl_autoload_register(static function (string $class) use ($root): void {
+    if (str_starts_with($class, 'App\\')) {
+        $file = $root . '/src/' . str_replace('\\', '/', substr($class, 4)) . '.php';
+
+        if (is_file($file)) {
+            require $file;
+        }
+    }
+});
+
+use App\Update\PackageVerifier;
+use App\Update\TrustedKeys;
+use App\Update\UpdateFeed;
+use App\Update\UpdatePaths;
+
+if (!function_exists('sodium_crypto_sign_keypair')) {
+    fail('The sodium extension is required.');
+}
+
+switch ($argv[1] ?? '') {
+    case 'keygen':
+        keygen($options);
+        break;
+    case 'build':
+        build($options, $root);
+        break;
+    default:
+        fwrite(STDERR, "Usage: php bin/release keygen --out=FILE | php bin/release build --key=FILE --out=DIR [options]\nSee the comment at the top of this file.\n");
+        exit(1);
+}
+
+function fail(string $message): never
+{
+    fwrite(STDERR, "ERROR: $message\n");
+    exit(1);
+}
+
+/** @param array<string,string> $options */
+function keygen(array $options): void
+{
+    $file = $options['out'] ?? '';
+
+    if ($file === '' || $file === '1') {
+        fail('Give the file for the private key: --out=release.key');
+    }
+
+    if (file_exists($file)) {
+        fail("$file already exists; it is never overwritten (that would lose the old private key).");
+    }
+
+    $pair = sodium_crypto_sign_keypair();
+    $secret = sodium_crypto_sign_secretkey($pair);
+    $public = sodium_crypto_sign_publickey($pair);
+
+    if (@file_put_contents($file, base64_encode($secret) . "\n") === false) {
+        fail("Cannot write $file");
+    }
+
+    @chmod($file, 0600);
+    echo "Private key written to $file (keep it secret, back it up, never commit it).\n";
+    echo "Public key (put it into src/Update/TrustedKeys.php, BUILT_IN):\n\n    " . base64_encode($public) . "\n\n";
+    echo 'Key id: ' . TrustedKeys::id($public) . "\n";
+}
+
+/** @param array<string,string> $options */
+function build(array $options, string $root): void
+{
+    $keyFile = $options['key'] ?? '';
+    $out = $options['out'] ?? '';
+
+    if (!is_file($keyFile) || $out === '' || $out === '1') {
+        fail('Usage: php bin/release build --key=release.key --out=release-out');
+    }
+
+    $secret = base64_decode(trim((string) file_get_contents($keyFile)), true);
+
+    if ($secret === false || strlen($secret) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
+        fail('The key file is not a private key made by "keygen".');
+    }
+
+    $public = sodium_crypto_sign_publickey_from_secretkey($secret);
+    $version = json_decode((string) file_get_contents($root . '/version.json'), true);
+
+    if (!is_array($version) || !is_string($version['version'] ?? null) || !preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/', $version['version'])) {
+        fail('version.json has no valid "version" (like 1.2.3).');
+    }
+
+    $release = $version['version'];
+    $releasedAt = is_string($version['released_at'] ?? null) ? $version['released_at'] : gmdate('Y-m-d');
+
+    $minPhp = $options['min-php'] ?? null;
+
+    if ($minPhp === null) {
+        $composer = json_decode((string) @file_get_contents($root . '/composer.json'), true);
+        $minPhp = is_array($composer) && preg_match('/(\d+\.\d+)/', (string) ($composer['require']['php'] ?? ''), $m) ? $m[1] : '8.1';
+    }
+
+    $changelog = [];
+
+    if (isset($options['changelog'])) {
+        $changelog = json_decode((string) @file_get_contents($options['changelog']), true);
+
+        if (!is_array($changelog)) {
+            fail('The changelog file is not valid JSON like {"uk": ["..."], "en": ["..."]}.');
+        }
+    }
+
+    sameFramework($root);
+    [$files, $skipped] = collect($root);
+
+    if ($files === []) {
+        fail('No files to pack.');
+    }
+
+    ksort($files, SORT_STRING);
+    $entries = [];
+
+    foreach ($files as $path => $absolute) {
+        $size = filesize($absolute);
+
+        if ($size === false || $size > PackageVerifier::MAX_ENTRY_BYTES) {
+            fail("$path is too big or unreadable.");
+        }
+
+        $entries[$path] = ['sha256' => hash_file('sha256', $absolute), 'size' => $size];
+    }
+
+    $removed = [];
+
+    if (isset($options['previous'])) {
+        $previous = previousFiles($options['previous']);
+
+        if (isset($previous['version']) && version_compare($release, $previous['version'], '<=')) {
+            fail("version.json ($release) is not newer than the previous release ({$previous['version']}).");
+        }
+
+        $removed = array_values(array_filter(array_diff($previous['files'], array_keys($entries)), [UpdatePaths::class, 'isManaged']));
+        sort($removed, SORT_STRING);
+    }
+
+    // --plugins-min=slug=1.2.0,slug2=1.0.1: the lowest plugin versions that work with this core (the shop warns about older ones)
+    $pluginsMin = [];
+
+    foreach (array_filter(explode(',', (string) ($options['plugins-min'] ?? ''))) as $pair) {
+        [$slug, $min] = array_pad(explode('=', trim($pair), 2), 2, '');
+
+        if (!preg_match('/^[a-z0-9][a-z0-9-]{1,48}$/', $slug) || !preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/', $min)) {
+            fail('--plugins-min must look like stripe=1.2.0,liqpay=1.1.0 (plugin folder name = lowest version).');
+        }
+
+        $pluginsMin[$slug] = $min;
+    }
+
+    $manifest = [
+        'product' => UpdateFeed::PRODUCT,
+        'version' => $release,
+        'released_at' => $releasedAt,
+        'min_php' => $minPhp,
+        'security' => isset($options['security']),
+        'changelog' => $changelog,
+        'built_at' => gmdate('Y-m-d\TH:i:s\Z'),
+        'files' => $entries,
+        'removed' => $removed,
+    ] + ($pluginsMin !== [] ? ['plugins_min' => $pluginsMin] : []);
+    $json = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    $signature = sodium_crypto_sign_detached($json, $secret);
+
+    $packages = rtrim($out, '/\\') . '/packages';
+
+    if (!is_dir($packages) && !mkdir($packages, 0755, true) && !is_dir($packages)) {
+        fail("Cannot create $packages");
+    }
+
+    $zipPath = $packages . "/corecommerce-$release.zip";
+    @unlink($zipPath);
+    $zip = new ZipArchive();
+
+    if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        fail("Cannot create $zipPath");
+    }
+
+    $zip->addFromString(PackageVerifier::MANIFEST, $json);
+    $zip->addFromString(PackageVerifier::SIGNATURE, base64_encode($signature) . "\n");
+
+    foreach ($files as $path => $absolute) {
+        $zip->addFile($absolute, $path);
+        $zip->setCompressionName($path, ZipArchive::CM_DEFLATE);
+        $zip->setExternalAttributesName($path, ZipArchive::OPSYS_UNIX, 0100644 << 16);
+    }
+
+    foreach ([PackageVerifier::MANIFEST, PackageVerifier::SIGNATURE] as $name) {
+        $zip->setExternalAttributesName($name, ZipArchive::OPSYS_UNIX, 0100644 << 16);
+    }
+
+    if (!$zip->close()) {
+        fail('Cannot finish the zip (disk full?).');
+    }
+
+    // the package is checked the way a shop will check it, before it is published
+    try {
+        $verified = (new PackageVerifier([$public]))->verify($zipPath, '0.0.0');
+    } catch (RuntimeException $e) {
+        @unlink($zipPath);
+        fail('The package built does not pass the check (' . $e->getMessage() . '); it was deleted.');
+    }
+
+    $base = isset($options['base-url']) ? rtrim($options['base-url'], '/') . '/packages/' : 'packages/';
+    $entry = [
+        'version' => $release,
+        'released_at' => $releasedAt,
+        'channel' => 'stable',
+        'min_php' => $minPhp,
+        'security' => $manifest['security'],
+        'changelog' => $changelog,
+        'package' => [
+            'url' => $base . basename($zipPath),
+            'size' => filesize($zipPath),
+            'sha256' => hash_file('sha256', $zipPath),
+            'signature' => $verified['signature'],
+        ],
+    ];
+
+    $feedFile = rtrim($out, '/\\') . '/updates.json';
+    $feed = is_file($feedFile) ? json_decode((string) file_get_contents($feedFile), true) : null;
+    $releases = is_array($feed) && ($feed['product'] ?? null) === UpdateFeed::PRODUCT && is_array($feed['releases'] ?? null) ? $feed['releases'] : [];
+    $releases = array_values(array_filter($releases, static fn($r): bool => is_array($r) && ($r['version'] ?? null) !== $release));
+    $releases[] = $entry;
+    usort($releases, static fn(array $a, array $b): int => version_compare($b['version'], $a['version']));
+
+    $tmp = $feedFile . '.tmp';
+    file_put_contents($tmp, json_encode(['product' => UpdateFeed::PRODUCT, 'releases' => $releases], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    rename($tmp, $feedFile);
+
+    echo "Release $release built and verified.\n";
+    echo '  package   : ' . $zipPath . ' (' . number_format(filesize($zipPath) / 1048576, 2) . " MB, {$verified['files']} files)\n";
+    echo '  removed   : ' . count($removed) . " files\n";
+    echo "  signed by : key {$verified['key_id']}\n";
+    echo "  feed      : $feedFile (" . count($releases) . " release(s))\n";
+
+    if ($skipped !== []) {
+        echo '  skipped   : ' . count($skipped) . " file(s) outside the allowed names, e.g. " . implode(', ', array_slice($skipped, 0, 5)) . "\n";
+    }
+}
+
+/**
+ * The core files: every file of the zones of UpdatePaths, without development packages of Composer.
+ *
+ * @return array{0:array<string,string>,1:list<string>} [relative path => absolute path, skipped paths]
+ */
+function collect(string $root): array
+{
+    $devPrefixes = ['vendor/bin/'];
+    $installed = json_decode((string) @file_get_contents($root . '/vendor/composer/installed.json'), true);
+
+    foreach (is_array($installed) ? ($installed['dev-package-names'] ?? []) : [] as $name) {
+        if (is_string($name) && preg_match('#^[a-z0-9._\-]+/[a-z0-9._\-]+$#', $name)) {
+            $devPrefixes[] = 'vendor/' . $name . '/';
+        }
+    }
+
+    $files = [];
+    $skipped = [];
+    $add = static function (string $absolute) use ($root, $devPrefixes, &$files, &$skipped): void {
+        $relative = str_replace('\\', '/', substr($absolute, strlen($root) + 1));
+
+        foreach ($devPrefixes as $prefix) {
+            if (str_starts_with($relative, $prefix)) {
+                return;
+            }
+        }
+
+        if (UpdatePaths::isManaged($relative)) {
+            $files[$relative] = $absolute;
+        } else {
+            $skipped[] = $relative;
+        }
+    };
+
+    foreach (UpdatePaths::FILES as $file) {
+        if (is_file($root . '/' . $file) && !is_link($root . '/' . $file)) {
+            $add($root . '/' . $file);
+        }
+    }
+
+    foreach (UpdatePaths::ZONES as $zone) {
+        $dir = $root . '/' . rtrim($zone, '/');
+
+        if (!is_dir($dir) || is_link($dir)) {
+            continue;
+        }
+
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+
+        foreach ($iterator as $item) {
+            if ($item->isFile() && !$item->isLink()) {
+                $add($item->getPathname());
+            }
+        }
+    }
+
+    return [$files, $skipped];
+}
+
+/** packages/framework/src and its Composer copy in vendor must be the same: the shop loads the copy. */
+function sameFramework(string $root): void
+{
+    $a = $root . '/packages/framework/src';
+    $b = $root . '/vendor/corecommerce/framework/src';
+
+    if (!is_dir($a) || !is_dir($b)) {
+        return;
+    }
+
+    $hashes = static function (string $dir): array {
+        $result = [];
+
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $item) {
+            if ($item->isFile()) {
+                $result[str_replace('\\', '/', substr($item->getPathname(), strlen($dir) + 1))] = hash_file('sha256', $item->getPathname());
+            }
+        }
+
+        ksort($result);
+
+        return $result;
+    };
+
+    if ($hashes($a) !== $hashes($b)) {
+        fail("vendor/corecommerce/framework differs from packages/framework. Run: composer update corecommerce/framework (after deleting vendor/corecommerce), then build again.");
+    }
+}
+
+/** @return array{version?:string,files:list<string>} files of the previous release (from its zip or its manifest.json) */
+function previousFiles(string $source): array
+{
+    $json = false;
+
+    if (str_ends_with(strtolower($source), '.zip')) {
+        $zip = new ZipArchive();
+
+        if ($zip->open($source, ZipArchive::RDONLY) === true) {
+            $json = $zip->getFromName(PackageVerifier::MANIFEST, PackageVerifier::MAX_MANIFEST_BYTES);
+            $zip->close();
+        }
+    } elseif (is_file($source)) {
+        $json = file_get_contents($source);
+    }
+
+    $data = is_string($json) ? json_decode($json, true) : null;
+
+    if (!is_array($data) || !is_array($data['files'] ?? null)) {
+        fail('--previous is not a package or manifest of a release.');
+    }
+
+    return ['version' => is_string($data['version'] ?? null) ? $data['version'] : null, 'files' => array_map('strval', array_keys($data['files']))];
+}

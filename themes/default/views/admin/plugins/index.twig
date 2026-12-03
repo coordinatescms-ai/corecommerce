@@ -1,0 +1,92 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans('admin_menu_plugins') }}{% endblock %}
+
+{% block content %}
+{% set btn_primary = 'inline-flex items-center rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+{% set btn_secondary = 'inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+
+<div class="flex flex-wrap items-baseline justify-between gap-2 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_plugins') }}</h1>
+    <p class="text-sm text-slate-500">{{ translator.trans('plugins_core_version', {version: core_version}) }}</p>
+</div>
+
+<div class="space-y-6 max-w-5xl">
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="plugin-upload">
+        <h2 id="plugin-upload" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('plug', 'w-5 h-5') }}</span>{{ translator.trans('plugins_upload') }}
+        </h2>
+        <div class="p-5">
+            {% if not zip_available %}
+            <p class="rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800" role="alert">{{ translator.trans('error_plugin_zip_unavailable') }}</p>
+            {% else %}
+            <form method="POST" action="/admin/plugins/upload" enctype="multipart/form-data" novalidate class="flex flex-col sm:flex-row sm:items-start gap-3">
+                {{ csrf.field()|raw }}
+                <div class="flex-1 min-w-0">
+                    <label for="plugin-file" class="sr-only">{{ translator.trans('plugins_upload') }}</label>
+                    <input id="plugin-file" name="plugin" type="file" accept=".zip,application/zip" required aria-describedby="plugin-file-hint plugin-file-error"
+                           class="block w-full rounded-md border bg-white text-sm text-slate-600 file:mr-4 file:border-0 file:bg-slate-100 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200 {{ upload_error ? 'border-red-500' : 'border-slate-300' }}">
+                    <p id="plugin-file-hint" class="mt-1 text-xs text-slate-500">{{ translator.trans('plugins_upload_hint', {size: max_mb}) }}</p>
+                    <p id="plugin-file-error" class="mt-1 text-sm text-red-600{% if not upload_error %} hidden{% endif %}" role="alert">{% if upload_error %}{{ translator.trans(upload_error.key, upload_error.params) }}{% endif %}</p>
+                </div>
+                <button type="submit" class="{{ btn_primary }}">{{ translator.trans('plugins_upload_button') }}</button>
+            </form>
+            <p class="mt-4 rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">{{ translator.trans('plugins_upload_warning') }}</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <section aria-labelledby="plugin-list">
+        <h2 id="plugin-list" class="sr-only">{{ translator.trans('plugins_installed') }}</h2>
+        {% if plugins is empty %}
+        <p class="rounded-lg border border-slate-200 bg-white px-5 py-10 text-center text-slate-500">{{ translator.trans('plugins_empty') }}</p>
+        {% else %}
+        <ul class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {% for plugin in plugins %}
+            <li class="flex flex-col rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="font-semibold text-slate-900 truncate">{{ plugin.name }}{% if plugin.valid %} <span class="font-normal text-slate-400">v{{ plugin.version }}</span>{% endif %}</h3>
+                        {% if plugin.valid %}
+                        <p class="text-xs text-slate-500">
+                            {% if plugin.author_url %}<a href="{{ plugin.author_url }}" target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-700">{{ plugin.author ?: plugin.author_url }}</a>{% else %}{{ plugin.author }}{% endif %}
+                        </p>
+                        {% endif %}
+                    </div>
+                    <span class="shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium {{ plugin.enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600' }}">{{ translator.trans(plugin.enabled ? 'plugins_status_on' : 'plugins_status_off') }}</span>
+                </div>
+
+                {% if plugin.valid %}
+                <p class="mt-3 text-sm text-slate-600">{{ plugin.description }}</p>
+                <div class="mt-3 flex flex-wrap gap-2 text-xs">
+                    <span class="rounded bg-slate-100 px-2 py-0.5 text-slate-700">{{ translator.trans('plugin_type_' ~ plugin.type) }}</span>
+                    <span class="rounded bg-slate-100 px-2 py-0.5 text-slate-700">{{ translator.trans('plugins_requires_core', {version: plugin.requires_core}) }}</span>
+                    {% if not plugin.compatible %}<span class="rounded bg-red-100 px-2 py-0.5 text-red-800">{{ translator.trans('plugins_incompatible') }}</span>{% endif %}
+                    {% if not plugin.supported %}<span class="rounded bg-amber-100 px-2 py-0.5 text-amber-800">{{ translator.trans('plugins_type_unsupported') }}</span>{% endif %}
+                </div>
+                {% else %}
+                <p class="mt-3 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans(plugin.error, plugin.error_params) }}</p>
+                {% endif %}
+
+                <div class="mt-4 flex flex-wrap gap-2 pt-4 border-t border-slate-100">
+                    {% if plugin.valid and plugin.enabled %}
+                    <form method="POST" action="/admin/plugins/{{ plugin.slug }}/disable">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_secondary }}">{{ translator.trans('plugins_disable') }}</button></form>
+                    {% if plugin.settings_url %}<a href="{{ plugin.settings_url }}" class="{{ btn_secondary }}">{{ translator.trans('plugins_settings') }}</a>{% endif %}
+                    {% elseif plugin.valid %}
+                    <form method="POST" action="/admin/plugins/{{ plugin.slug }}/enable">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_primary }}"{% if not plugin.compatible or not plugin.supported %} disabled aria-disabled="true"{% endif %}>{{ translator.trans('plugins_enable') }}</button></form>
+                    {% endif %}
+                    {% if not plugin.enabled %}
+                    <form method="POST" action="/admin/plugins/{{ plugin.slug }}/delete" data-confirm="{{ translator.trans('confirm_delete_plugin', {name: plugin.name}) }}">
+                        {{ csrf.field()|raw }}
+                        <button type="submit" class="rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

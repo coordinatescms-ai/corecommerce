@@ -1,0 +1,48 @@
+{# Manual product lists of the home page. lists: id, title, enabled, sort, count, available #}
+<div class="mt-6 border-t border-slate-200 pt-5" id="list-list">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('lists_title') }} <span class="ml-1 text-sm font-normal text-slate-500">{{ lists|length }} / {{ lists_max }}</span></h3>
+        {% if lists|length < lists_max %}
+        <a href="/admin/settings/appearance/lists/create" class="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('list_add') }}</a>
+        {% endif %}
+    </div>
+    <p class="mb-3 text-xs text-slate-500">{{ translator.trans('lists_hint') }}</p>
+
+    {% if lists is empty %}
+    <p class="rounded-md border border-dashed border-slate-300 p-4 text-slate-500">{{ translator.trans('lists_empty') }}</p>
+    {% else %}
+    <form method="POST" action="/admin/settings/appearance/list-order" data-list-form data-confirm="{{ translator.trans('list_delete_confirm') }}">
+        {{ csrf.field()|raw }}
+        <ul class="space-y-2">
+            {% for l in lists %}
+            <li class="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+                <div class="min-w-0 flex-1">
+                    <div class="break-words text-sm font-medium text-slate-900">{{ l.title }}</div>
+                    <div class="text-xs text-slate-500">{{ translator.trans('list_products_count', {count: l.count, available: l.available}) }}</div>
+                </div>
+                <label class="text-xs text-slate-600">{{ translator.trans('banner_priority') }}
+                    <input type="number" name="order[{{ l.id }}]" value="{{ l.sort }}" min="0" max="9999" class="ml-1 w-20 rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </label>
+                <button type="submit" formaction="/admin/settings/appearance/lists/{{ l.id }}/toggle" role="switch" aria-checked="{{ l.enabled ? 'true' : 'false' }}"
+                        class="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <span class="inline-block h-2.5 w-2.5 rounded-full {{ l.enabled ? 'bg-green-500' : 'bg-slate-400' }}" aria-hidden="true"></span>
+                    {{ translator.trans(l.enabled ? 'banner_on' : 'banner_off') }}
+                </button>
+                <a href="/admin/settings/appearance/lists/{{ l.id }}/edit" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ translator.trans('edit') }}</a>
+                <button type="submit" formaction="/admin/settings/appearance/lists/{{ l.id }}/delete" data-list-delete class="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500">{{ translator.trans('delete') }}</button>
+            </li>
+            {% endfor %}
+        </ul>
+        <button type="submit" class="mt-3 rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-2">{{ translator.trans('banner_save_order') }}</button>
+    </form>
+    <script nonce="{{ csp_nonce() }}">
+    (function () {
+        var form = document.querySelector('[data-list-form]');
+        if (!form) return;
+        form.addEventListener('click', function (e) {
+            if (e.target.closest('[data-list-delete]') && !window.confirm(form.dataset.confirm)) { e.preventDefault(); }
+        });
+    })();
+    </script>
+    {% endif %}
+</div>

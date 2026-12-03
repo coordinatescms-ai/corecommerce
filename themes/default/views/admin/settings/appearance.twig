@@ -1,0 +1,108 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+<div class="max-w-5xl" data-appearance>
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-slate-600">{{ translator.trans('appearance_intro') }}</p>
+        <div class="flex gap-2 text-sm">
+            <button type="button" data-appearance-all="open" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ translator.trans('appearance_expand_all') }}</button>
+            <button type="button" data-appearance-all="close" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ translator.trans('appearance_collapse_all') }}</button>
+        </div>
+    </div>
+
+    <div class="space-y-4">
+        {% for page in pages %}
+        <details id="appearance-page-{{ page.key }}" data-appearance-item class="group rounded-lg border border-slate-200 bg-white shadow-sm"{% if loop.first %} open{% endif %}>
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-lg font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 [&::-webkit-details-marker]:hidden">
+                <span>{{ page.title }} <span class="ml-2 text-sm font-normal text-slate-500">{{ translator.trans('appearance_blocks_count', {count: page.blocks|length}) }}</span></span>
+                <span class="text-slate-400 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true">{{ icons.icon('chevron-down', 'w-5 h-5') }}</span>
+            </summary>
+            <div class="space-y-3 border-t border-slate-200 p-4 sm:p-5">
+                {% for block in page.blocks %}
+                <details id="appearance-block-{{ page.key }}-{{ loop.index }}" data-appearance-item class="group/block rounded-md border border-slate-200 bg-slate-50">
+                    <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 [&::-webkit-details-marker]:hidden">
+                        <span class="min-w-0 break-words">{{ block.title }}</span>
+                        <span class="shrink-0 text-slate-400 transition-transform group-open/block:rotate-180 motion-reduce:transition-none" aria-hidden="true">{{ icons.icon('chevron-down', 'w-4 h-4') }}</span>
+                    </summary>
+                    <div class="border-t border-slate-200 bg-white px-4 py-4 text-sm text-slate-600">
+                        {% if block.hint %}<p class="mb-4 text-slate-700">{{ block.hint }}</p>{% endif %}
+                        {% if block.toggle and block.key != 'home.top' %}
+                        {% include 'admin/settings/_block_form.twig' with {block: block, form: block_forms[block.key], locales: block_locales, max: block_title_max} only %}
+                        {% else %}
+                        <p class="text-slate-500">{{ translator.trans('appearance_block_always') }}</p>
+                        {% endif %}
+                        {% if block.key == 'home.lists' %}
+                        {% include 'admin/settings/_lists.twig' %}
+                        {% endif %}
+                        {% if block.key == 'home.banners' %}
+                        {% include 'admin/settings/_banners.twig' %}
+                        {% endif %}
+                        {% if block.key == 'home.top' %}
+                        {% include 'admin/settings/_home_top.twig' with {show_block: block_forms['home.top'].enabled} %}
+                        {% endif %}
+                    </div>
+                </details>
+                {% endfor %}
+            </div>
+        </details>
+        {% endfor %}
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var root = document.querySelector('[data-appearance]');
+    if (!root) return;
+    var items = root.querySelectorAll('[data-appearance-item]');
+    var KEY = 'appearance.open';
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
+    function store() {
+        var open = [];
+        items.forEach(function (d) { if (d.open) open.push(d.id); });
+        try { localStorage.setItem(KEY, JSON.stringify(open)); } catch (e) {}
+    }
+    var target = location.hash ? document.getElementById(location.hash.slice(1)) : null;
+    if (Array.isArray(saved)) { items.forEach(function (d) { d.open = saved.indexOf(d.id) !== -1; }); }
+    // an item addressed by the hash (after saving) is opened together with its parents
+    for (var node = target; node; node = node.parentElement) { if (node.hasAttribute && node.hasAttribute('data-appearance-item')) { node.open = true; } }
+    items.forEach(function (d) { d.addEventListener('toggle', store); });
+    root.querySelectorAll('[data-appearance-all]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var open = b.getAttribute('data-appearance-all') === 'open';
+            items.forEach(function (d) { d.open = open; });
+            store();
+        });
+    });
+    // icons of the home top block: the check and the preview before the form is sent
+    var form = document.querySelector('[data-home-top-form]');
+    if (form) {
+        var max = parseInt(form.dataset.imageMax, 10) || 0;
+        form.querySelectorAll('[data-icon-input]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                var error = input.parentElement.querySelector('[role=alert]');
+                var preview = input.closest('fieldset').querySelector('[data-icon-preview]');
+                var file = input.files[0], message = '';
+                if (file) {
+                    if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) { message = form.dataset.msgType; }
+                    else if (max && file.size > max) { message = form.dataset.msgSize; }
+                }
+                error.textContent = message; error.classList.toggle('hidden', message === '');
+                if (message) { input.value = ''; return; }
+                if (file && preview) {
+                    var img = preview.querySelector('img');
+                    if (!img) { preview.innerHTML = ''; img = document.createElement('img'); img.alt = ''; img.className = 'h-full w-full object-contain'; preview.appendChild(img); }
+                    img.src = URL.createObjectURL(file);
+                }
+            });
+        });
+    }
+})();
+</script>
+{% endblock %}

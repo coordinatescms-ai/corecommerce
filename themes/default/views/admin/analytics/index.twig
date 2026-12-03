@@ -1,0 +1,288 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{# A block of the page: title, the CSV link of the block, content. #}
+{% macro head(id, title, section, query, label) %}
+<div class="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-200">
+    <h2 id="{{ id }}" class="text-lg font-semibold text-slate-900">{{ title }}</h2>
+    {% if section %}<a href="/admin/analytics/export/{{ section }}?{{ query }}" class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ label }}</a>{% endif %}
+</div>
+{% endmacro %}
+
+{# The change against the previous period. #}
+{% macro delta(d, label) %}
+{% if d is not null %}
+<p class="mt-1 text-xs {{ d.direction == 'up' ? 'text-emerald-700' : (d.direction == 'down' ? 'text-rose-700' : 'text-slate-500') }}">
+    {% if d.percent is null %}{{ d.direction == 'up' ? '▲ ' ~ label.new : '—' }}{% else %}{{ d.direction == 'up' ? '▲' : (d.direction == 'down' ? '▼' : '=') }} {{ d.percent > 0 ? '+' : '' }}{{ d.percent|number_format(1, '.', '') }}%{% endif %}
+</p>
+{% endif %}
+{% endmacro %}
+
+{# A table of names with a bar. columns: list of {key, label, kind}; rows are arrays #}
+{% macro empty(text) %}<p class="px-5 py-8 text-center text-sm text-slate-400">{{ text }}</p>{% endmacro %}
+
+{% block title %}{{ translator.trans('admin_menu_analytics') }}{% endblock %}
+
+{% block content %}
+{% import _self as m %}
+{% import '_price.twig' as p %}
+{% set s = report.summary %}
+{% set cur = currency_code %}
+{% set lbl = {new: translator.trans('analytics_new')} %}
+{% set export_label = translator.trans('analytics_export') %}
+{% set empty_text = translator.trans('analytics_no_data') %}
+{% set badges = {
+    awaiting_payment: 'bg-orange-400', new: 'bg-amber-400', confirmed: 'bg-sky-400', picking: 'bg-violet-400',
+    shipped: 'bg-indigo-400', delivered: 'bg-teal-400', completed: 'bg-emerald-500', cancelled: 'bg-slate-400', returned: 'bg-rose-400'
+} %}
+
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_analytics') }}</h1>
+    <p class="text-xs text-slate-500">{{ translator.trans('analytics_updated', {time: locale.formatDateTime(generated_at)}) }}</p>
+</div>
+
+<form method="GET" action="/admin/analytics" class="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-analytics-form>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+        <div class="lg:col-span-3">
+            <label for="an-range" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('analytics_period') }}</label>
+            <select id="an-range" name="range" data-range class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                {% for r in ranges %}<option value="{{ r.key }}"{% if period.range == r.key %} selected{% endif %}>{{ r.label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3 sm:col-span-2 lg:col-span-4{% if period.range != 'custom' %} hidden{% endif %}" data-custom>
+            <div>
+                <label for="an-from" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('analytics_from') }}</label>
+                <input id="an-from" type="date" name="from" value="{{ period.from.format('Y-m-d') }}" max="{{ today.format('Y-m-d') }}" class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+                <label for="an-to" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('analytics_to') }}</label>
+                <input id="an-to" type="date" name="to" value="{{ period.to.format('Y-m-d') }}" max="{{ today.format('Y-m-d') }}" class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+        </div>
+        <div class="lg:col-span-2">
+            <label for="an-currency" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('analytics_currency') }}</label>
+            <select id="an-currency" name="currency" class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                {% for c in currencies %}<option value="{{ c }}"{% if c == cur %} selected{% endif %}>{{ c }}</option>{% endfor %}
+            </select>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-slate-800 lg:col-span-2 lg:pb-2">
+            <input type="checkbox" name="compare" value="1" class="rounded border-slate-300"{% if compare %} checked{% endif %}>{{ translator.trans('analytics_compare') }}
+        </label>
+        <div class="lg:col-span-1">
+            <button type="submit" class="inline-flex w-full items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('analytics_apply') }}</button>
+        </div>
+    </div>
+    <p class="mt-3 text-xs text-slate-500">
+        {{ translator.trans('analytics_showing', {from: locale.formatDate(period.from), to: locale.formatDate(period.to), days: period.days}) }}
+        {% if previous_period %}· {{ translator.trans('analytics_vs', {from: locale.formatDate(previous_period.from), to: locale.formatDate(previous_period.to)}) }}{% endif %}
+    </p>
+</form>
+
+{% if period.notice %}<p class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="status">{{ translator.trans(period.notice, {days: max_days}) }}</p>{% endif %}
+{% if currencies|length > 1 %}<p class="mb-4 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800" role="status">{{ translator.trans('analytics_multi_currency', {currency: cur, list: currencies|join(', ')}) }}</p>{% endif %}
+
+<section class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="{{ translator.trans('admin_summary') }}">
+    {% set tiles = [
+        {key: 'revenue', value: p.money(s.revenue, cur), icon: 'analytics', box: 'bg-violet-100 text-violet-700'},
+        {key: 'orders', value: s.orders, icon: 'orders', box: 'bg-emerald-100 text-emerald-700'},
+        {key: 'average', value: p.money(s.average, cur), icon: 'coins', box: 'bg-amber-100 text-amber-700'},
+        {key: 'buyers', value: s.buyers, icon: 'users', box: 'bg-sky-100 text-sky-700'}
+    ] %}
+    {% for tile in tiles %}
+    <div class="flex min-w-0 items-center gap-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg {{ tile.box }}">{{ icons.icon(tile.icon, 'w-6 h-6') }}</div>
+        <div class="min-w-0">
+            <p class="truncate text-xs font-semibold uppercase tracking-wide text-slate-500">{{ translator.trans('analytics_tile_' ~ tile.key) }}</p>
+            <p class="truncate text-2xl font-bold text-slate-900">{{ tile.value }}</p>
+            {% if tile.key == 'buyers' %}<p class="text-xs text-slate-400">{{ translator.trans('analytics_buyers_hint') }}</p>{% endif %}
+            {{ m.delta(deltas[tile.key]|default(null), lbl) }}
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+{# Revenue by day #}
+{% set chart = charts[0] %}
+{% set n = report.days|length %}
+{% set every = (n / 8)|round(0, 'ceil') %}
+<section class="mb-6 rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="an-chart-title">
+    {{ m.head('an-chart-title', translator.trans('analytics_chart_title'), 'daily', query, export_label) }}
+    <div class="p-5">
+        <div class="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
+            <span class="inline-flex items-center gap-1.5"><span class="inline-block h-0.5 w-5 bg-blue-500"></span>{{ locale.formatDate(period.from) }} – {{ locale.formatDate(period.to) }}</span>
+            {% if previous_period %}<span class="inline-flex items-center gap-1.5"><span class="inline-block h-0 w-5 border-t-2 border-dashed border-slate-400"></span>{{ locale.formatDate(previous_period.from) }} – {{ locale.formatDate(previous_period.to) }}</span>{% endif %}
+        </div>
+        <div class="relative overflow-x-auto">
+            <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" class="mx-auto h-auto w-full min-w-[520px] max-w-4xl" role="img" aria-label="{{ translator.trans('analytics_chart_title') }}">
+                {% for tick in chart.ticks %}
+                <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}" class="stroke-slate-200" stroke-width="1"/>
+                <text x="{{ chart.left - 10 }}" y="{{ tick.y + 4 }}" text-anchor="end" class="fill-slate-500" font-size="12">{{ p.money(tick.value, cur) }}</text>
+                {% endfor %}
+                {% if charts|length > 1 %}<polyline points="{{ charts[1].polyline }}" fill="none" class="stroke-slate-400" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round" stroke-linecap="round"/>{% endif %}
+                <polyline points="{{ chart.polyline }}" fill="none" class="stroke-blue-500" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+                {% for point in chart.points %}
+                {% set day = report.days[loop.index0] %}
+                {% if n <= 45 %}
+                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="4" class="fill-white stroke-blue-500" stroke-width="2.5"><title>{{ day.date }}: {{ p.money(point.value, cur) }} · {{ translator.trans('analytics_col_orders') }}: {{ day.orders }}</title></circle>
+                {% else %}
+                <circle cx="{{ point.x }}" cy="{{ point.y }}" r="6" fill="transparent"><title>{{ day.date }}: {{ p.money(point.value, cur) }} · {{ translator.trans('analytics_col_orders') }}: {{ day.orders }}</title></circle>
+                {% endif %}
+                {% if loop.index0 % every == 0 %}
+                <text x="{{ point.x }}" y="{{ chart.height - 12 }}" text-anchor="middle" class="fill-slate-600" font-size="12">{{ day.date|slice(8, 2) }}.{{ day.date|slice(5, 2) }}</text>
+                {% endif %}
+                {% endfor %}
+            </svg>
+        </div>
+    </div>
+</section>
+
+{# Status funnel #}
+<section class="mb-6 rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="an-status-title">
+    {{ m.head('an-status-title', translator.trans('analytics_status_title'), 'statuses', query, export_label) }}
+    {% if status_total > 0 %}
+    <ul class="space-y-3 p-5">
+        {% for row in report.statuses %}
+        {% set pct = (row.orders / status_total * 100) %}
+        <li>
+            <div class="mb-1 flex items-center justify-between gap-3 text-sm"><span class="text-slate-800">{{ translator.trans('order_status_' ~ row.status) }}</span><span class="shrink-0 text-slate-600">{{ row.orders }} <span class="text-xs text-slate-400">({{ pct|number_format(1, '.', '') }}%)</span></span></div>
+            <div class="h-2.5 overflow-hidden rounded-full bg-slate-100" role="presentation"><div class="h-full rounded-full {{ badges[row.status] ?? 'bg-slate-400' }}" style="width: {{ pct|number_format(1, '.', '') }}%"></div></div>
+        </li>
+        {% endfor %}
+    </ul>
+    <p class="border-t border-slate-100 px-5 py-3 text-sm text-slate-600">{{ translator.trans('analytics_lost', {count: status_lost, total: status_total, percent: (status_lost / status_total * 100)|number_format(1, '.', '')}) }}</p>
+    {% else %}{{ m.empty(empty_text) }}{% endif %}
+</section>
+
+{# Top products #}
+<div class="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+    {% for block in [{key: 'products_revenue', title: 'analytics_top_revenue'}, {key: 'products_quantity', title: 'analytics_top_quantity'}] %}
+    <section class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="an-{{ block.key }}-title">
+        {{ m.head('an-' ~ block.key ~ '-title', translator.trans(block.title, {count: top}), block.key, query, export_label) }}
+        {% if report[block.key] is not empty %}
+        <div class="relative overflow-x-auto">
+            <table class="w-full min-w-[440px] text-sm">
+                <thead><tr class="border-b border-slate-200 text-left text-slate-600">
+                    <th scope="col" class="px-5 py-2.5 font-semibold">{{ translator.trans('analytics_col_product') }}</th>
+                    <th scope="col" class="px-3 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_quantity') }}</th>
+                    <th scope="col" class="px-5 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_lines_sum') }}</th>
+                </tr></thead>
+                <tbody>
+                    {% for r in report[block.key] %}
+                    <tr class="border-b border-slate-100 last:border-0">
+                        <td class="px-5 py-2.5"><span class="block max-w-xs truncate text-slate-900" title="{{ r.name }}">{{ r.name }}</span>{% if r.sku %}<span class="font-mono text-xs text-slate-500">{{ r.sku }}</span>{% endif %}</td>
+                        <td class="px-3 py-2.5 text-right text-slate-700">{{ r.quantity }}</td>
+                        <td class="whitespace-nowrap px-5 py-2.5 text-right font-medium text-slate-900">{{ p.money(r.revenue, cur) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="border-t border-slate-100 px-5 py-2 text-xs text-slate-500">{{ translator.trans('analytics_lines_note') }}</p>
+        {% else %}{{ m.empty(empty_text) }}{% endif %}
+    </section>
+    {% endfor %}
+</div>
+
+{# Categories and brands #}
+<div class="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+    {% for block in [{key: 'categories', title: 'analytics_categories_title', col: 'analytics_col_category', none: 'analytics_no_category'}, {key: 'brands', title: 'analytics_brands_title', col: 'analytics_col_brand', none: 'analytics_no_brand'}] %}
+    {% set rows = report[block.key] %}
+    {% set top_value = rows ? rows|map(r => r.revenue)|reduce((a, b) => a > b ? a : b, 0) : 0 %}
+    <section class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="an-{{ block.key }}-title">
+        {{ m.head('an-' ~ block.key ~ '-title', translator.trans(block.title), block.key, query, export_label) }}
+        {% if rows is not empty %}
+        <div class="relative overflow-x-auto">
+            <table class="w-full min-w-[400px] text-sm">
+                <thead><tr class="border-b border-slate-200 text-left text-slate-600">
+                    <th scope="col" class="px-5 py-2.5 font-semibold">{{ translator.trans(block.col) }}</th>
+                    <th scope="col" class="px-3 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_quantity') }}</th>
+                    <th scope="col" class="px-5 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_lines_sum') }}</th>
+                </tr></thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr class="border-b border-slate-100 last:border-0">
+                        <td class="px-5 py-2.5"><span class="block max-w-xs truncate {{ r.name is null ? 'text-slate-500 italic' : 'text-slate-900' }}">{{ r.name is null ? translator.trans(block.none) : r.name }}</span>
+                            <span class="mt-1 block h-1.5 rounded-full bg-slate-100"><span class="block h-full rounded-full bg-blue-400" style="width: {{ top_value > 0 ? (r.revenue / top_value * 100)|number_format(1, '.', '') : 0 }}%"></span></span></td>
+                        <td class="px-3 py-2.5 text-right text-slate-700">{{ r.quantity }}</td>
+                        <td class="whitespace-nowrap px-5 py-2.5 text-right font-medium text-slate-900">{{ p.money(r.revenue, cur) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}{{ m.empty(empty_text) }}{% endif %}
+    </section>
+    {% endfor %}
+</div>
+
+{# Countries, delivery, payment #}
+<div class="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
+    {% for block in [{key: 'countries', title: 'analytics_countries_title', col: 'analytics_col_country'}, {key: 'delivery', title: 'analytics_delivery_title', col: 'analytics_col_delivery'}, {key: 'payment', title: 'analytics_payment_title', col: 'analytics_col_payment'}] %}
+    {% set rows = report[block.key] %}
+    {% set top_orders = rows ? rows|map(r => r.orders)|reduce((a, b) => a > b ? a : b, 0) : 0 %}
+    <section class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="an-{{ block.key }}-title">
+        {{ m.head('an-' ~ block.key ~ '-title', translator.trans(block.title), block.key, query, export_label) }}
+        {% if rows is not empty %}
+        <div class="relative overflow-x-auto">
+            <table class="w-full min-w-[300px] text-sm">
+                <thead><tr class="border-b border-slate-200 text-left text-slate-600">
+                    <th scope="col" class="px-5 py-2.5 font-semibold">{{ translator.trans(block.col) }}</th>
+                    <th scope="col" class="px-3 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_orders') }}</th>
+                    <th scope="col" class="px-5 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_revenue') }}</th>
+                </tr></thead>
+                <tbody>
+                    {% for r in rows %}
+                    {% set label = r.other ? translator.trans('analytics_other') : (r.key is null ? translator.trans('analytics_none') : (block.key == 'countries' ? country_names[r.key]|default(r.key) : r.key)) %}
+                    <tr class="border-b border-slate-100 last:border-0">
+                        <td class="px-5 py-2.5"><span class="block max-w-[14rem] truncate {{ r.other or r.key is null ? 'text-slate-500 italic' : 'text-slate-900' }}" title="{{ label }}">{{ label }}{% if block.key == 'countries' and r.key %} <span class="font-mono text-xs text-slate-400">{{ r.key }}</span>{% endif %}</span>
+                            <span class="mt-1 block h-1.5 rounded-full bg-slate-100"><span class="block h-full rounded-full bg-emerald-400" style="width: {{ top_orders > 0 ? (r.orders / top_orders * 100)|number_format(1, '.', '') : 0 }}%"></span></span></td>
+                        <td class="px-3 py-2.5 text-right text-slate-700">{{ r.orders }}</td>
+                        <td class="whitespace-nowrap px-5 py-2.5 text-right font-medium text-slate-900">{{ p.money(r.revenue, cur) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}{{ m.empty(empty_text) }}{% endif %}
+    </section>
+    {% endfor %}
+</div>
+
+{# Low stock #}
+<section class="mb-6 rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="an-stock-title">
+    {{ m.head('an-stock-title', translator.trans('analytics_stock_title', {count: low_stock}), 'stock', query, export_label) }}
+    {% if stock.rows is not empty %}
+    <div class="relative overflow-x-auto">
+        <table class="w-full min-w-[480px] text-sm">
+            <thead><tr class="border-b border-slate-200 text-left text-slate-600">
+                <th scope="col" class="px-5 py-2.5 font-semibold">{{ translator.trans('analytics_col_product') }}</th>
+                <th scope="col" class="px-3 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_available') }}</th>
+                <th scope="col" class="px-3 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_on_hand') }}</th>
+                <th scope="col" class="px-5 py-2.5 text-right font-semibold">{{ translator.trans('analytics_col_reserved') }}</th>
+            </tr></thead>
+            <tbody>
+                {% for r in stock.rows %}
+                <tr class="border-b border-slate-100 last:border-0">
+                    <td class="px-5 py-2.5"><span class="block max-w-sm truncate text-slate-900" title="{{ r.name }}">{{ r.name }}</span><span class="font-mono text-xs text-slate-500">{{ r.sku }}</span></td>
+                    <td class="px-3 py-2.5 text-right"><span class="inline-block min-w-[2rem] rounded-full px-2 py-0.5 text-center text-xs font-semibold {{ r.available <= 0 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800' }}">{{ r.available }}</span></td>
+                    <td class="px-3 py-2.5 text-right text-slate-700">{{ r.on_hand }}</td>
+                    <td class="px-5 py-2.5 text-right text-slate-700">{{ r.reserved }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if stock.total > stock.rows|length %}<p class="border-t border-slate-100 px-5 py-3 text-sm text-slate-600">{{ translator.trans('analytics_stock_more', {shown: stock.rows|length, total: stock.total}) }} <a href="/admin/stock" class="text-blue-700 hover:underline">{{ translator.trans('admin_menu_stock') }}</a></p>{% endif %}
+    {% else %}<p class="px-5 py-8 text-center text-sm text-emerald-700">{{ translator.trans('analytics_stock_ok', {count: low_stock}) }}</p>{% endif %}
+</section>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    // The date fields matter only for "custom"; the server checks everything again.
+    var form = document.querySelector('[data-analytics-form]');
+    if (!form) return;
+    var range = form.querySelector('[data-range]'), custom = form.querySelector('[data-custom]');
+    range.addEventListener('change', function () { custom.classList.toggle('hidden', range.value !== 'custom'); });
+})();
+</script>
+{% endblock %}

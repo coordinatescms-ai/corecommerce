@@ -1,0 +1,102 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ translator.trans('cart') }} - {{ parent() }}{% endblock %}
+
+{% import '_price.twig' as m %}
+{% block content %}
+<h1 class="text-3xl font-bold text-gray-900 mb-8">{{ translator.trans('cart') }}</h1>
+
+{% if cart.items is empty %}
+<div class="bg-white rounded-lg shadow-md p-8 text-center">
+    <div class="text-6xl mb-4">🛒</div>
+    <h2 class="text-xl font-semibold text-gray-900 mb-2">{{ translator.trans('your_cart_is_empty') }}</h2>
+    <a href="/" class="inline-block bg-blue-600 text-white px-6 py-3 rounded-md font-medium hover:bg-blue-700 mt-4">
+        {{ translator.trans('continue_shopping') }}
+    </a>
+</div>
+{% else %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <div class="lg:col-span-2">
+        <div class="bg-white rounded-lg shadow-md overflow-hidden">
+            {% for item in cart.items %}
+            {% set itemIndex = loop.index0 %}
+            <div class="flex items-center p-4 border-b">
+                <div class="w-24 h-24 shrink-0 bg-gray-200 rounded flex items-center justify-center mr-4 overflow-hidden">
+                    {% if item.image is defined and item.image %}
+                    <img src="{{ item.image }}" alt="{{ item.product.name }}" class="h-full w-full object-cover">
+                    {% else %}
+                    <span class="text-gray-400 text-sm">{{ translator.trans('image') }}</span>
+                    {% endif %}
+                </div>
+                <div class="flex-1">
+                    <h3 class="font-semibold text-gray-900">
+                        {% if item.product.slug is defined %}<a href="/products/{{ item.product.slug|url_encode }}" class="hover:text-blue-600">{{ item.product.name }}</a>{% else %}{{ item.product.name }}{% endif %}
+                    </h3>
+                    {% if item.options is defined and item.options is not empty %}
+                    <p class="text-gray-600 text-sm">{{ item.options|join(', ') }}</p>
+                    {% endif %}
+                    {% if item.sku is defined and item.sku %}<p class="text-xs text-gray-500">{{ translator.trans('product_sku_label') }}: {{ item.sku }}</p>{% endif %}
+                    <p class="text-gray-900 font-bold">{{ m.money(item.product.price) }}</p>
+                    {% if item.problem is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ item.problem }}</p>{% endif %}
+                </div>
+                <div class="flex items-center space-x-2">
+                    <form method="POST" action="/cart/update/{{ itemIndex }}" class="flex items-center space-x-2">
+                        {{ csrf.field()|raw }}
+                        <input type="number" name="quantity" value="{{ item.quantity }}" min="1"{% if item.available is defined and item.available > 0 %} max="{{ item.available }}"{% endif %} aria-label="{{ translator.trans('quantity') }}" class="w-16 px-2 py-1 border border-gray-300 rounded text-center">
+                        <button type="submit" class="text-sm text-blue-600 hover:text-blue-800">{{ translator.trans('update') }}</button>
+                    </form>
+                    <form method="POST" action="/cart/remove/{{ itemIndex }}">
+                        {{ csrf.field()|raw }}
+                        <button type="submit" aria-label="{{ translator.trans('remove') }}" title="{{ translator.trans('remove') }}" class="text-red-600 hover:text-red-800">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    
+    <div>
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-xl font-semibold text-gray-900 mb-4">{{ translator.trans('order_summary') }}</h2>
+            <div class="space-y-3 mb-4">
+                <div class="flex justify-between">
+                    <span class="text-gray-600">{{ translator.trans('subtotal') }}</span>
+                    <span class="font-medium">{{ m.money(cart.subtotal) }}</span>
+                </div>
+                {% for line in cart.lines %}
+                <div class="flex justify-between gap-3">
+                    <span class="text-gray-600">{{ line.label }}{% if line.included %} <span class="text-xs text-gray-400">({{ translator.trans('checkout_tax_included_short') }})</span>{% endif %}</span>
+                    <span class="font-medium {{ line.type == 'discount' ? 'text-green-700' : '' }}">{{ m.money(line.amount) }}</span>
+                </div>
+                {% endfor %}
+                <div class="border-t pt-3 flex justify-between">
+                    <span class="text-lg font-semibold">{{ translator.trans('total') }}</span>
+                    <span class="text-lg font-bold text-blue-600">{{ m.money(cart.total) }}</span>
+                </div>
+            </div>
+            {{ slot('cart_summary') }}
+            <p class="mb-4 text-xs text-gray-500">{{ translator.trans('cart_summary_note') }}</p>
+            {% if cart.errors is not empty %}
+            <ul class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 space-y-1" role="alert">
+                {% for error in cart.errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+            {% if cart.can_order %}
+            <a href="/checkout" class="block w-full bg-blue-600 text-white px-6 py-3 rounded-md font-medium text-center hover:bg-blue-700">
+                {{ translator.trans('proceed_to_checkout') }}
+            </a>
+            {% else %}
+            <span aria-disabled="true" class="block w-full bg-gray-300 text-white px-6 py-3 rounded-md font-medium text-center cursor-not-allowed">{{ translator.trans('proceed_to_checkout') }}</span>
+            {% endif %}
+            <a href="/" class="block w-full mt-3 text-center text-gray-600 hover:text-gray-900">
+                {{ translator.trans('continue_shopping') }}
+            </a>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

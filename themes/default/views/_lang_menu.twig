@@ -1,0 +1,21 @@
+{# Language dropdown (works without JS thanks to <details>; layout scripts close it on outside click / Esc). #}
+<details class="relative" data-lang-menu>
+    <summary class="flex items-center gap-1 cursor-pointer list-none text-gray-700 hover:text-gray-900 px-2 sm:px-3 py-2 rounded-md text-sm font-medium select-none" aria-label="{{ translator.trans('language') }}">
+        <span aria-hidden="true">{{ locale.getLocaleFlag(locale.getLocale()) }}</span>
+        <span class="hidden sm:inline">{{ locale.getLocaleNativeName(locale.getLocale()) }}</span>
+        <span class="sm:hidden uppercase">{{ locale.getLocale() }}</span>
+        {% import '_icons.twig' as icons %}{{ icons.icon('chevron-down', 'w-4 h-4 text-gray-500') }}
+    </summary>
+    <ul class="absolute right-0 mt-2 w-44 bg-white border border-gray-200 rounded-md shadow-lg py-1 z-50">
+        {% for code in choices|default(locale.getSupportedLocales()) %}
+        <li>
+            <a href="/locale/{{ code|url_encode }}?return={{ current_uri|url_encode }}" hreflang="{{ code }}" lang="{{ code }}"
+               class="flex items-center gap-2 px-4 py-2 text-sm hover:bg-gray-50 {% if code == locale.getLocale() %}font-semibold text-blue-600{% else %}text-gray-700{% endif %}"
+               {% if code == locale.getLocale() %}aria-current="true"{% endif %}>
+                <span aria-hidden="true">{{ locale.getLocaleFlag(code) }}</span>
+                <span>{{ locale.getLocaleNativeName(code) }}</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+</details>

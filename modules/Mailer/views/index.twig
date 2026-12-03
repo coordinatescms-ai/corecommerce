@@ -1,0 +1,219 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{% macro err(e, params, field) %}{% if e[field] is defined %}{{ translator.trans(e[field], params[field]|default({})) }}{% endif %}{% endmacro %}
+
+{% block title %}{{ translator.trans('admin_menu_mailer') }}{% endblock %}
+
+{% block content %}
+{% import _self as m %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_mailer') }}</h1>
+    <button type="button" data-mk-open class="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ icons.icon('mail', 'w-4 h-4') }}{{ translator.trans('newsletter_open') }}</button>
+</div>
+
+<div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+    <section class="xl:col-span-2 bg-white rounded-lg border border-slate-200 shadow-sm" id="mailer-settings" aria-labelledby="mailer-settings-title">
+        <h2 id="mailer-settings-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('mail', 'w-5 h-5') }}</span>{{ translator.trans('mailer_settings_title') }}
+        </h2>
+        <form method="POST" action="/admin/mailer" novalidate class="p-5" autocomplete="off" data-mailer-form>
+            {{ csrf.field()|raw }}
+            <p class="mb-4 text-sm text-slate-500">{{ translator.trans('mailer_intro') }}</p>
+            {% if not in_use %}<p class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="status">{{ translator.trans('mailer_inactive') }}</p>{% endif %}
+            {% if password_unreadable %}<p class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="alert">{{ translator.trans('mail_password_unreadable') }}</p>{% endif %}
+            <div class="max-w-md">
+                {{ f.select('mailer-driver', 'driver', translator.trans('mailer_driver'), v.driver, drivers, m.err(errors, params, 'driver'), translator.trans('mailer_driver_hint'), {'data-mailer-driver': true}) }}
+            </div>
+
+            <div data-mailer-smtp>
+                <h3 class="border-t border-slate-200 pt-5 mb-3 text-sm font-medium text-slate-600">{{ translator.trans('mailer_driver_smtp') }}</h3>
+                <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+                    {{ f.input('mail_host', 'host', translator.trans('mail_host'), v.host, m.err(errors, params, 'host'), {maxlength: max.host, autocomplete: 'off', placeholder: 'smtp.example.com', spellcheck: 'false'}) }}
+                    {{ f.input('mail_port', 'port', translator.trans('mail_port'), v.port, m.err(errors, params, 'port'), {maxlength: 5, inputmode: 'numeric', autocomplete: 'off', placeholder: '587'}) }}
+                    {{ f.input('mail_username', 'username', translator.trans('mail_username'), v.username, m.err(errors, params, 'username'), {maxlength: max.username, autocomplete: 'off', spellcheck: 'false'}) }}
+                    {{ f.input('mail_password', 'password', translator.trans('mail_password'), '', m.err(errors, params, 'password'),
+                        {type: 'password', maxlength: max.password, autocomplete: 'new-password', placeholder: v.has_password ? '••••••' : ''},
+                        translator.trans(v.has_password ? 'mail_password_kept' : 'mail_password_hint')) }}
+                    {{ f.select('mail_encryption', 'encryption', translator.trans('mail_encryption'), v.encryption, encryptions, m.err(errors, params, 'encryption')) }}
+                    {% if v.has_password %}
+                    <label class="mb-5 flex items-center gap-2 self-end text-sm text-slate-700"><input type="checkbox" name="clear_password" value="1" class="rounded border-slate-300"> {{ translator.trans('mail_password_clear') }}</label>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="hidden" data-mailer-api>
+                <h3 class="border-t border-slate-200 pt-5 mb-3 text-sm font-medium text-slate-600">{{ translator.trans('mailer_api_title') }}</h3>
+                <div class="max-w-xl">
+                    {{ f.input('mailer_api_key', 'api_key', translator.trans('mailer_api_key'), '', m.err(errors, params, 'api_key'),
+                        {type: 'password', maxlength: 300, autocomplete: 'new-password', spellcheck: 'false', placeholder: has_api_key ? '••••••' : ''},
+                        translator.trans(has_api_key ? 'mailer_api_key_kept' : 'mailer_api_key_hint')) }}
+                    {% if has_api_key %}
+                    <label class="mb-5 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" name="clear_api_key" value="1" class="rounded border-slate-300"> {{ translator.trans('mailer_api_key_clear') }}</label>
+                    {% endif %}
+                </div>
+            </div>
+            <p class="hidden mb-5 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600" data-mailer-log>{{ translator.trans('mailer_log_hint') }}</p>
+
+            <h3 class="border-t border-slate-200 pt-5 mb-3 text-sm font-medium text-slate-600">{{ translator.trans('mail_from_title') }}</h3>
+            <div class="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+                {{ f.input('mail_from_address', 'from_address', translator.trans('mail_from_address'), v.from_address, m.err(errors, params, 'from_address'), {type: 'email', maxlength: max.email, autocomplete: 'off', placeholder: 'no-reply@mysite.com'}, translator.trans('mail_from_hint')) }}
+                {{ f.input('mail_from_name', 'from_name', translator.trans('mail_from_name'), v.from_name, m.err(errors, params, 'from_name'), {maxlength: max.name, autocomplete: 'off', placeholder: translator.trans('mail_from_name_placeholder')}) }}
+            </div>
+            <label class="mb-5 flex items-start gap-2 border-t border-slate-200 pt-5 text-sm text-slate-800">
+                <input type="checkbox" name="queue" value="1" class="mt-0.5 rounded border-slate-300"{% if v.queue %} checked{% endif %}>
+                <span>{{ translator.trans('mailer_queue') }}<span class="block text-xs text-slate-500">{{ translator.trans('mailer_queue_hint') }}</span></span>
+            </label>
+            <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        </form>
+    </section>
+
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" id="mailer-test" aria-labelledby="mailer-test-title">
+        <h2 id="mailer-test-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('mail', 'w-5 h-5') }}</span>{{ translator.trans('mailer_test_title') }}
+        </h2>
+        <form method="POST" action="/admin/mailer/test" novalidate class="p-5">
+            {{ csrf.field()|raw }}
+            {% if result %}
+            <p class="mb-5 rounded-md border p-3 text-sm break-words {{ result.ok ? 'border-green-200 bg-green-50 text-green-800' : 'border-red-200 bg-red-50 text-red-700' }}" role="status">{{ translator.trans(result.message, result.params) }}</p>
+            {% endif %}
+            <p class="mb-4 text-sm text-slate-500">{{ translator.trans('mailer_test_intro') }}</p>
+            {{ f.input('mailer-test-to', 'test_to', translator.trans('mail_test_to'), v.test_to, m.err(errors, params, 'test_to'), {type: 'email', maxlength: max.email, autocomplete: 'off', inputmode: 'email', placeholder: 'you@example.com'}) }}
+            <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('mail_test_send') }}</button>
+        </form>
+    </section>
+</div>
+
+<section class="mt-6 bg-white rounded-lg border border-slate-200 shadow-sm" id="mailer-templates" aria-labelledby="mailer-templates-title">
+    <h2 id="mailer-templates-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+        <span class="text-slate-500">{{ icons.icon('mail', 'w-5 h-5') }}</span>{{ translator.trans('mailer_tpl_title') }}
+    </h2>
+    <div class="p-5 space-y-4">
+        <p class="text-sm text-slate-500">{{ translator.trans('mailer_tpl_intro') }}</p>
+        {% for tpl in template_blocks %}
+        <details class="rounded-md border border-slate-200"{% if tpl.open %} open{% endif %}>
+            <summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-slate-900">
+                <span>{{ translator.trans('mailer_tpl_' ~ tpl.code) }}</span>
+                <span class="flex flex-wrap items-center gap-2">
+                    {% if tpl.toggle %}<span class="rounded px-2 py-0.5 text-xs {{ tpl.enabled ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800' }}">{{ translator.trans(tpl.enabled ? 'mailer_tpl_sending_on' : 'mailer_tpl_sending_off') }}</span>{% endif %}
+                    <span class="rounded px-2 py-0.5 text-xs {{ tpl.any_custom ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-600' }}">{{ translator.trans(tpl.any_custom ? 'mailer_tpl_custom' : 'mailer_tpl_default') }}</span>
+                </span>
+            </summary>
+            <form method="POST" action="/admin/mailer/templates/{{ tpl.code }}" novalidate class="border-t border-slate-200 p-4">
+                {{ csrf.field()|raw }}
+                {% if tpl.toggle %}
+                <label class="mb-5 flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
+                    <input type="checkbox" name="enabled" value="1" class="mt-0.5 rounded border-slate-300"{% if tpl.enabled %} checked{% endif %}>
+                    <span>{{ translator.trans('mailer_tpl_send') }}<span class="block text-xs text-slate-500">{{ translator.trans('mailer_tpl_send_hint') }}</span></span>
+                </label>
+                {% endif %}
+                <p class="mb-2 text-xs text-slate-500">{{ translator.trans('mailer_tpl_vars') }}:</p>
+                <div class="mb-4 flex flex-wrap gap-2">
+                    {% for var in tpl.vars %}
+                    <span class="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700" title="{{ translator.trans('mailer_var_' ~ var) }}">:{{ var }}{% if var in tpl.required %} *{% endif %}</span>
+                    {% endfor %}
+                </div>
+                {% if tpl.required %}<p class="mb-4 text-xs text-slate-500">* {{ translator.trans('mailer_tpl_required_hint') }}</p>{% endif %}
+                {% for row in tpl.rows %}
+                <fieldset class="mb-5 rounded-md border border-slate-200 p-4">
+                    <legend class="px-2 text-sm font-semibold text-slate-900">{{ row.locale|upper }}{% if row.custom %} <span class="ml-1 rounded bg-blue-100 px-1.5 py-0.5 text-xs font-normal text-blue-800">{{ translator.trans('mailer_tpl_custom') }}</span>{% endif %}</legend>
+                    {% if row.fallback %}<p class="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="note">{{ translator.trans('mailer_tpl_no_default', {locale: row.locale|upper, fallback: row.fallback|upper}) }}</p>{% endif %}
+                    {{ f.input('tpl-' ~ tpl.code ~ '-subject-' ~ row.locale, 'subject[' ~ row.locale ~ ']', translator.trans('mailer_col_subject'), row.subject, row.subject_error ? translator.trans(row.subject_error, {max: subject_max}) : '', {maxlength: subject_max, autocomplete: 'off'}) }}
+                    {{ f.textarea('tpl-' ~ tpl.code ~ '-body-' ~ row.locale, 'body[' ~ row.locale ~ ']', translator.trans('mailer_tpl_body'), row.body, row.body_error ? translator.trans(row.body_error, {max: body_max}) : '', {rows: 9, maxlength: body_max, spellcheck: 'true'}) }}
+                </fieldset>
+                {% endfor %}
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+                    {% if tpl.any_custom %}
+                    <button type="submit" formaction="/admin/mailer/templates/{{ tpl.code }}/reset" formnovalidate data-confirm-submit="{{ translator.trans('mailer_tpl_reset_confirm') }}" class="rounded-md border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('mailer_tpl_reset') }}</button>
+                    {% endif %}
+                </div>
+            </form>
+        </details>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="mt-6 bg-white rounded-lg border border-slate-200 shadow-sm" id="mailer-queue" aria-labelledby="mailer-queue-title">
+    <h2 id="mailer-queue-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+        <span class="text-slate-500">{{ icons.icon('mail', 'w-5 h-5') }}</span>{{ translator.trans('mailer_journal_title') }}
+    </h2>
+    <div class="p-5">
+        <div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="{{ translator.trans('mailer_journal_filter') }}">
+            {% set all_count = counts.pending + counts.sent + counts.failed %}
+            <a href="/admin/mailer#mailer-queue" class="rounded-md border px-3 py-1.5 text-sm {{ status_filter == '' ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-300 text-slate-700 hover:bg-slate-50' }}">{{ translator.trans('mailer_status_all') }} <span class="text-xs text-slate-500">{{ all_count }}</span></a>
+            {% for st in statuses %}
+            <a href="/admin/mailer?status={{ st }}#mailer-queue" class="rounded-md border px-3 py-1.5 text-sm {{ status_filter == st ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-slate-300 text-slate-700 hover:bg-slate-50' }}">{{ translator.trans('mailer_status_' ~ st) }} <span class="text-xs text-slate-500">{{ counts[st] }}</span></a>
+            {% endfor %}
+        </div>
+        {% if journal.rows is empty %}
+        <p class="text-sm text-slate-500">{{ translator.trans('mailer_journal_empty') }}</p>
+        {% else %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead><tr class="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
+                    <th class="py-2 pr-4">#</th><th class="py-2 pr-4">{{ translator.trans('mailer_col_date') }}</th><th class="py-2 pr-4">{{ translator.trans('mailer_col_to') }}</th>
+                    <th class="py-2 pr-4">{{ translator.trans('mailer_col_subject') }}</th><th class="py-2 pr-4">{{ translator.trans('mailer_col_status') }}</th><th class="py-2 pr-4">{{ translator.trans('mailer_col_attempts') }}</th><th class="py-2"><span class="sr-only">{{ translator.trans('mailer_col_actions') }}</span></th>
+                </tr></thead>
+                <tbody>
+                {% for row in journal.rows %}
+                <tr class="border-b border-slate-100 align-top">
+                    <td class="py-2 pr-4 text-slate-500">{{ row.id }}</td>
+                    <td class="py-2 pr-4 whitespace-nowrap">{{ row.created_at }}</td>
+                    <td class="py-2 pr-4 break-all">{{ row.to_email }}</td>
+                    <td class="py-2 pr-4 break-words">{{ row.subject|length > 60 ? row.subject|slice(0, 60) ~ '…' : row.subject }}</td>
+                    <td class="py-2 pr-4">
+                        <span class="inline-block rounded px-2 py-0.5 text-xs font-medium {{ row.status == 'sent' ? 'bg-green-100 text-green-800' : (row.status == 'failed' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800') }}">{{ translator.trans('mailer_status_' ~ row.status) }}</span>
+                        {% if row.last_error %}<span class="mt-1 block max-w-xs break-words text-xs text-red-600">{{ translator.trans((row.last_error starts with 'error_mail_' or row.last_error starts with 'mailer_error_') ? row.last_error : 'mailer_error_generic', {error: row.last_error}) }}</span>{% endif %}
+                    </td>
+                    <td class="py-2 pr-4">{{ row.attempts }}</td>
+                    <td class="py-2">
+                        <div class="flex flex-wrap gap-2">
+                            {% if row.status == 'failed' and row.has_body %}
+                            <form method="POST" action="/admin/mailer/queue/{{ row.id }}/retry">{{ csrf.field()|raw }}<input type="hidden" name="status" value="{{ status_filter }}"><input type="hidden" name="page" value="{{ journal.page }}">
+                                <button type="submit" class="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('mailer_retry') }}</button></form>
+                            {% endif %}
+                            <form method="POST" action="/admin/mailer/queue/{{ row.id }}/delete" data-confirm-submit="{{ translator.trans('mailer_delete_confirm') }}">{{ csrf.field()|raw }}<input type="hidden" name="status" value="{{ status_filter }}"><input type="hidden" name="page" value="{{ journal.page }}">
+                                <button type="submit" class="rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50">{{ translator.trans('mailer_delete') }}</button></form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if journal.pages > 1 %}
+        <nav class="mt-4 flex items-center justify-between text-sm" aria-label="{{ translator.trans('mailer_journal_title') }}">
+            {% set q = status_filter ? 'status=' ~ status_filter ~ '&' : '' %}
+            {% if journal.page > 1 %}<a class="text-blue-700 hover:underline" href="/admin/mailer?{{ q }}page={{ journal.page - 1 }}#mailer-queue">&larr; {{ translator.trans('mailer_prev') }}</a>{% else %}<span></span>{% endif %}
+            <span class="text-slate-500">{{ journal.page }} / {{ journal.pages }}</span>
+            {% if journal.page < journal.pages %}<a class="text-blue-700 hover:underline" href="/admin/mailer?{{ q }}page={{ journal.page + 1 }}#mailer-queue">{{ translator.trans('mailer_next') }} &rarr;</a>{% else %}<span></span>{% endif %}
+        </nav>
+        {% endif %}
+        {% endif %}
+        <p class="mt-4 text-xs text-slate-400">{{ translator.trans('mailer_journal_note') }}</p>
+    </div>
+</section>
+
+{% include '@mailer/marketing.twig' %}
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-mailer-form]');
+    if (!form) { return; }
+    var select = form.querySelector('[data-mailer-driver]');
+    var smtp = form.querySelector('[data-mailer-smtp]');
+    var log = form.querySelector('[data-mailer-log]');
+    var api = form.querySelector('[data-mailer-api]');
+    function sync() {
+        var isLog = select.value === 'log';
+        var isApi = select.value === 'brevo' || select.value === 'sendgrid';
+        api.classList.toggle('hidden', !isApi);
+        smtp.classList.toggle('hidden', isLog || isApi);
+        log.classList.toggle('hidden', !isLog);
+    }
+    select.addEventListener('change', sync);
+    sync();
+})();
+</script>
+{% endblock %}

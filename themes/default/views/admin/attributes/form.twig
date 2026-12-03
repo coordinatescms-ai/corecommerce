@@ -1,0 +1,215 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{% set editing = attribute is not null %}
+{% block title %}{{ translator.trans(editing ? 'admin_attribute_edit' : 'admin_new_attribute') }}{% endblock %}
+
+{% block content %}
+{% set e = errors %}
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans(editing ? 'admin_attribute_edit' : 'admin_new_attribute') }}</h1>
+    <a href="/admin/attributes" class="text-sm text-slate-600 hover:text-slate-900">&larr; {{ translator.trans('back_to_list') }}</a>
+</div>
+
+{% if e is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<form method="POST" action="{{ editing ? '/admin/attributes/' ~ attribute.id : '/admin/attributes' }}" novalidate data-attribute-form
+      data-value-types="{{ value_types|join(',') }}">
+    {{ csrf.field()|raw }}
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div class="xl:col-span-2 space-y-6">
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="main-info">
+                <h2 id="main-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('attribute_main_info') }}</h2>
+                <div class="p-5">
+                    {{ f.input('name', 'name', translator.trans('attribute_name'), values.name, e.name is defined ? translator.trans(e.name, {min: rules.name_min, max: rules.name_max}) : '',
+                        {required: true, maxlength: rules.name_max, autocomplete: 'off', autofocus: not editing}) }}
+
+                    {% if editing %}
+                    <div class="mb-5">
+                        <span class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('attribute_code') }}</span>
+                        <p class="text-sm text-slate-900 break-all">{{ values.code }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('attribute_code_locked') }}</p>
+                    </div>
+                    {% else %}
+                    {{ f.input('code', 'code', translator.trans('attribute_code'), values.code, e.code is defined ? translator.trans(e.code, {max: rules.code_max}) : '',
+                        {maxlength: rules.code_max, autocomplete: 'off', spellcheck: 'false'}, translator.trans('attribute_code_hint')) }}
+                    {% endif %}
+
+                    <div class="mb-5">
+                        <label for="type" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('attribute_type') }}</label>
+                        <select id="type" name="type" data-type-select{% if type_locked %} disabled{% endif %}
+                                class="block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 {{ e.type is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }} disabled:bg-slate-100 disabled:text-slate-500"
+                                aria-describedby="type-hint type-error">
+                            {% for option in type_options %}
+                            <option value="{{ option.value }}"{% if option.value == values.type %} selected{% endif %}>{{ option.label }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if type_locked %}<input type="hidden" name="type" value="{{ values.type }}">{% endif %}
+                        {% for option in type_options %}
+                        <p class="mt-2 rounded-md bg-blue-50 border border-blue-100 px-3 py-2 text-xs text-blue-900{% if option.value != values.type %} hidden{% endif %}" data-type-help="{{ option.value }}">{{ translator.trans('attribute_type_help_' ~ option.value) }}</p>
+                        {% endfor %}
+                        <p id="type-hint" class="mt-1 text-xs text-slate-500">{{ translator.trans(type_locked ? 'attribute_type_locked_hint' : 'attribute_type_hint') }}</p>
+                        <p id="type-error" class="mt-1 text-sm text-red-600{% if e.type is not defined %} hidden{% endif %}" role="alert">{{ e.type is defined ? translator.trans(e.type) : '' }}</p>
+                    </div>
+
+                    <div data-number-config>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+                            {{ f.input('unit', 'unit', translator.trans('attribute_unit'), values.unit, e.unit is defined ? translator.trans(e.unit, {max: rules.unit_max}) : '',
+                                {maxlength: rules.unit_max, autocomplete: 'off'}, translator.trans('attribute_unit_hint')) }}
+                            {{ f.input('number_scale', 'number_scale', translator.trans('attribute_scale'), values.number_scale, e.number_scale is defined ? translator.trans(e.number_scale, {max: rules.scale_max}) : '',
+                                {type: 'number', min: 0, max: rules.scale_max, step: 1, inputmode: 'numeric'}, translator.trans('attribute_scale_hint', {max: rules.scale_max})) }}
+                        </div>
+                    </div>
+
+                    {{ f.select('group_id', 'group_id', translator.trans('attribute_group'), values.group_raw, group_options, e.group_id is defined ? translator.trans(e.group_id) : '', translator.trans('attribute_group_hint')) }}
+
+                    <div data-new-group class="{% if values.group_raw != '__new' %}hidden{% endif %}">
+                        {{ f.input('new_group', 'new_group', translator.trans('attribute_group_new_name'), values.new_group, e.new_group is defined ? translator.trans(e.new_group, {min: rules.group_name_min, max: rules.group_name_max}) : '',
+                            {maxlength: rules.group_name_max, autocomplete: 'off'}) }}
+                    </div>
+                    <p class="-mt-3 mb-5 text-xs"><a href="/admin/attributes/groups" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ translator.trans('attribute_groups_manage') }}</a></p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+                        {{ f.input('sort_order', 'sort_order', translator.trans('attribute_sort'), values.sort_order, e.sort_order is defined ? translator.trans(e.sort_order) : '',
+                            {type: 'number', step: 1, inputmode: 'numeric'}) }}
+                        <div class="mb-5 flex items-end">
+                            <label class="inline-flex items-center gap-2 text-sm text-slate-700 pb-2">
+                                <input type="checkbox" name="is_filterable" value="1" class="rounded border-slate-300"{% if values.is_filterable %} checked{% endif %}>
+                                {{ translator.trans('attribute_filterable') }}
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="values-info" data-values-section>
+                <h2 id="values-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('attribute_values') }}</h2>
+                <div class="p-5">
+                    {% if e.values is defined %}
+                    <p class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans(e.values, {max: rules.label_max}) }}</p>
+                    {% endif %}
+
+                    {% if values.value_rows is not empty %}
+                    <div class="overflow-x-auto mb-6">
+                        <table class="w-full min-w-[560px] text-sm">
+                            <thead>
+                                <tr class="text-left text-slate-600 border-b border-slate-200">
+                                    <th scope="col" class="py-2 pr-3 font-semibold">{{ translator.trans('attribute_value_label') }}</th>
+                                    <th scope="col" class="py-2 pr-3 font-semibold w-32">{{ translator.trans('attribute_value_swatch') }}</th>
+                                    <th scope="col" class="py-2 pr-3 font-semibold w-24">{{ translator.trans('attribute_sort') }}</th>
+                                    <th scope="col" class="py-2 pr-3 font-semibold text-right">{{ translator.trans('attribute_value_used') }}</th>
+                                    <th scope="col" class="py-2 font-semibold text-right">{{ translator.trans('delete') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in values.value_rows %}
+                                <tr class="border-b border-slate-100 last:border-0">
+                                    <td class="py-2 pr-3">
+                                        <input type="text" name="values[{{ row.id }}][label]" value="{{ row.label }}" maxlength="{{ rules.label_max }}" autocomplete="off"
+                                               aria-label="{{ translator.trans('attribute_value_label') }}"
+                                               class="block w-full min-w-[8rem] rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                        <span class="text-xs text-slate-400 break-all">{{ row.code }}</span>
+                                    </td>
+                                    <td class="py-2 pr-3 align-top">
+                                        <input type="text" name="values[{{ row.id }}][swatch]" value="{{ row.swatch }}" maxlength="7" placeholder="#RRGGBB" autocomplete="off" spellcheck="false"
+                                               aria-label="{{ translator.trans('attribute_value_swatch') }}"
+                                               class="block w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </td>
+                                    <td class="py-2 pr-3 align-top">
+                                        <input type="number" name="values[{{ row.id }}][sort_order]" value="{{ row.sort_order }}" step="1" inputmode="numeric"
+                                               aria-label="{{ translator.trans('attribute_sort') }}"
+                                               class="block w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                    </td>
+                                    <td class="py-2 pr-3 text-right text-slate-600 align-top pt-3">{{ row.used }}</td>
+                                    <td class="py-2 text-right align-top pt-3">
+                                        {% if row.used > 0 %}
+                                        <span class="text-slate-300" title="{{ translator.trans('error_attribute_value_in_use') }}">—</span>
+                                        {% else %}
+                                        <input type="checkbox" name="values[{{ row.id }}][delete]" value="1" class="rounded border-slate-300"{% if row.delete %} checked{% endif %}
+                                               aria-label="{{ translator.trans('delete') }}">
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+
+                    <label for="new_values" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('attribute_new_values') }}</label>
+                    <textarea id="new_values" name="new_values" rows="5" spellcheck="false"
+                              class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 {{ e.new_values is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}"
+                              aria-describedby="new_values-hint new_values-error">{{ values.new_values }}</textarea>
+                    <p id="new_values-hint" class="mt-1 text-xs text-slate-500">{{ translator.trans('attribute_new_values_hint', {max: rules.new_values_max}) }}</p>
+                    <p id="new_values-error" class="mt-1 text-sm text-red-600{% if e.new_values is not defined %} hidden{% endif %}" role="alert">{{ e.new_values is defined ? translator.trans(e.new_values, {max: rules.new_values_max}) : '' }}</p>
+                </div>
+            </section>
+        </div>
+
+        <div class="space-y-6">
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="categories-info">
+                <h2 id="categories-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('attribute_categories') }}</h2>
+                <div class="p-5">
+                    <p class="text-xs text-slate-500 mb-3">{{ translator.trans('attribute_categories_hint') }}</p>
+                    {% if e.category_ids is defined %}
+                    <p class="mb-3 text-sm text-red-600" role="alert">{{ translator.trans(e.category_ids) }}</p>
+                    {% endif %}
+                    {% if category_options is empty %}
+                    <p class="text-sm text-slate-500">{{ translator.trans('no_categories') }}</p>
+                    {% else %}
+                    <div class="max-h-80 overflow-y-auto space-y-1 rounded-md border border-slate-200 p-3">
+                        {% for option in category_options %}
+                        <label class="flex items-start gap-2 text-sm text-slate-700">
+                            <input type="checkbox" name="category_ids[]" value="{{ option.id }}" class="mt-0.5 rounded border-slate-300"{% if option.id in values.category_ids %} checked{% endif %}>
+                            <span class="break-words">{{ option.label }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-center gap-3">
+        <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        <a href="/admin/attributes" class="rounded-md border border-slate-300 bg-white px-6 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-attribute-form]');
+    var select = form.querySelector('[data-type-select]');
+    var valueTypes = form.dataset.valueTypes.split(',');
+    var numberConfig = form.querySelector('[data-number-config]');
+    var valuesSection = form.querySelector('[data-values-section]');
+
+    // The unit / decimals belong to number attributes, the value list to choice attributes.
+    function sync() {
+        var type = select.value;
+        numberConfig.classList.toggle('hidden', type !== 'number');
+        valuesSection.classList.toggle('hidden', valueTypes.indexOf(type) === -1);
+        form.querySelectorAll('[data-type-help]').forEach(function (help) { help.classList.toggle('hidden', help.dataset.typeHelp !== type); });
+    }
+    select.addEventListener('change', sync);
+    sync();
+
+    // "Create a new group": the name field appears next to the list.
+    var groupSelect = form.querySelector('#group_id'), newGroup = form.querySelector('[data-new-group]');
+    function syncGroup() {
+        var isNew = groupSelect.value === '__new';
+        newGroup.classList.toggle('hidden', !isNew);
+        if (isNew) newGroup.querySelector('input').focus();
+    }
+    groupSelect.addEventListener('change', syncGroup);
+})();
+</script>
+{% endblock %}

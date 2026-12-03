@@ -1,0 +1,103 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ translator.trans('stock_locations') }}{% endblock %}
+
+{% block content %}
+{% macro fieldError(failure, field) %}{% if failure is not null and failure.field == field %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(failure.error, failure.params) }}</p>{% endif %}{% endmacro %}
+{% macro form(loc, failure, uid, action, translator, csrf, name_max, address_max, external_max) %}
+{% import _self as f %}
+{% set cls = 'block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 ' %}
+{% set v = failure is not null ? failure.values : {code: loc.code ?? '', name: loc.name ?? '', address: loc.address ?? '', priority: loc.priority ?? 100, external_id: loc.external_id ?? '', is_active: (loc.is_active ?? true) ? '1' : '0'} %}
+<form method="POST" action="{{ action }}" class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start" novalidate>
+    {{ csrf.field()|raw }}
+    <div>
+        <label for="{{ uid }}-code" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_location_code') }}</label>
+        <input id="{{ uid }}-code" name="code" type="text" maxlength="32" required autocomplete="off" spellcheck="false" value="{{ v.code }}"{{ loc.id is defined ? ' readonly' : '' }}
+               class="{{ cls }}{{ failure is not null and failure.field == 'code' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}{{ loc.id is defined ? ' bg-slate-50' : '' }}">
+        {{ f.fieldError(failure, 'code') }}
+    </div>
+    <div class="sm:col-span-2">
+        <label for="{{ uid }}-name" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_location_name') }}</label>
+        <input id="{{ uid }}-name" name="name" type="text" maxlength="{{ name_max }}" autocomplete="off" value="{{ v.name }}"
+               class="{{ cls }}{{ failure is not null and failure.field == 'name' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+        {{ f.fieldError(failure, 'name') }}
+    </div>
+    <div>
+        <label for="{{ uid }}-priority" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_location_priority') }}</label>
+        <input id="{{ uid }}-priority" name="priority" type="text" inputmode="numeric" maxlength="5" autocomplete="off" value="{{ v.priority }}"
+               class="{{ cls }}{{ failure is not null and failure.field == 'priority' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+        {{ f.fieldError(failure, 'priority') }}
+    </div>
+    <div class="sm:col-span-2">
+        <label for="{{ uid }}-address" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_location_address') }}</label>
+        <input id="{{ uid }}-address" name="address" type="text" maxlength="{{ address_max }}" autocomplete="off" value="{{ v.address }}"
+               class="{{ cls }}{{ failure is not null and failure.field == 'address' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+        {{ f.fieldError(failure, 'address') }}
+    </div>
+    <div>
+        <label for="{{ uid }}-external" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('stock_location_external') }}</label>
+        <input id="{{ uid }}-external" name="external_id" type="text" maxlength="{{ external_max }}" autocomplete="off" spellcheck="false" value="{{ v.external_id }}"
+               class="{{ cls }}{{ failure is not null and failure.field == 'external_id' ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+        {{ f.fieldError(failure, 'external_id') }}
+    </div>
+    <div class="lg:pt-6">
+        <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="is_active" value="1"{{ v.is_active == '1' ? ' checked' : '' }} class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+            {{ translator.trans('stock_location_active') }}
+        </label>
+        {{ f.fieldError(failure, 'is_active') }}
+    </div>
+    <div class="sm:col-span-2 lg:col-span-4">
+        <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+    </div>
+</form>
+{% endmacro %}
+{% import _self as m %}
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('stock_locations') }}</h1>
+    <a href="/admin/stock" class="text-sm text-slate-600 hover:text-slate-900">{{ translator.trans('stock_back') }}</a>
+</div>
+<p class="mb-6 text-sm text-slate-600 max-w-3xl">{{ translator.trans('stock_locations_hint') }}</p>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm mb-6" aria-labelledby="loc-new">
+    <details{{ failure is not null and failure_id is null ? ' open' : '' }}>
+        <summary id="loc-new" class="cursor-pointer px-5 py-4 text-lg font-semibold text-slate-900">{{ translator.trans('stock_location_add') }}</summary>
+        <div class="border-t border-slate-200">
+            {{ m.form({}, failure_id is null ? failure : null, 'new', '/admin/stock/locations', translator, csrf, name_max, address_max, external_max) }}
+        </div>
+    </details>
+</section>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm">
+    <ul class="divide-y divide-slate-100">
+        {% for l in locations %}
+        <li>
+            <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="font-medium text-slate-900 break-words">{{ l.name != '' ? l.name : translator.trans('stock_location_default_name') }}
+                        <span class="ml-1 text-xs font-normal text-slate-500">{{ l.code }}</span>
+                        {% if l.is_default %}<span class="ml-1 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">{{ translator.trans('stock_location_default') }}</span>{% endif %}
+                        {% if not l.is_active %}<span class="ml-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">{{ translator.trans('stock_inactive') }}</span>{% endif %}
+                    </div>
+                    {% if l.address %}<div class="text-sm text-slate-600 break-words">{{ l.address }}</div>{% endif %}
+                    <div class="text-xs text-slate-500">{{ translator.trans('stock_location_totals', {skus: l.skus, quantity: l.quantity}) }} · {{ translator.trans('stock_location_priority') }}: {{ l.priority }}{% if l.external_id %} · ID: {{ l.external_id }}{% endif %}</div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    {% if not l.is_default and l.is_active %}
+                    <form method="POST" action="/admin/stock/locations/{{ l.id }}/default">{{ csrf.field()|raw }}<button type="submit" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50">{{ translator.trans('stock_location_make_default') }}</button></form>
+                    {% endif %}
+                    {% if not l.is_default %}
+                    <form method="POST" action="/admin/stock/locations/{{ l.id }}/delete" data-confirm="{{ translator.trans('stock_location_delete_confirm') }}">{{ csrf.field()|raw }}<button type="submit" class="rounded-md border border-red-200 bg-white px-3 py-1.5 text-sm text-red-700 hover:bg-red-50">{{ translator.trans('delete') }}</button></form>
+                    {% endif %}
+                </div>
+            </div>
+            <details class="border-t border-slate-100"{{ failure_id == l.id ? ' open' : '' }}>
+                <summary class="cursor-pointer px-5 py-2 text-sm text-blue-600">{{ translator.trans('edit') }}</summary>
+                {{ m.form(l, failure_id == l.id ? failure : null, 'loc' ~ l.id, '/admin/stock/locations/' ~ l.id, translator, csrf, name_max, address_max, external_max) }}
+            </details>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endblock %}

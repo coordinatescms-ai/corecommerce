@@ -1,0 +1,54 @@
+{% extends 'layout.twig' %}
+{% import '_form_macros.twig' as ui %}
+
+{% block title %}{{ translator.trans('login') }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+{% set toggle = {show: translator.trans('show_password'), hide: translator.trans('hide_password')} %}
+<div class="max-w-md mx-auto">
+    <div class="bg-white rounded-lg shadow-md p-8">
+        <h1 class="text-2xl font-bold text-gray-900 mb-1 text-center">{{ translator.trans('login') }}</h1>
+        <p class="text-sm text-gray-500 mb-6 text-center">{{ translator.trans('login_subtitle') }}</p>
+
+        {% if errors._form is defined %}
+        <div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans(errors._form) }}</div>
+        {% endif %}
+
+        <form method="POST" action="/login" novalidate data-validate="login"
+              data-msg-email-required="{{ translator.trans('error_email_required') }}"
+              data-msg-email-invalid="{{ translator.trans('error_email_invalid') }}"
+              data-msg-password-required="{{ translator.trans('error_password_required') }}">
+            {{ csrf.field()|raw }}
+
+            {{ ui.field('email', 'email', 'email', translator.trans('email'), old.email,
+                errors.email is defined ? translator.trans(errors.email) : '',
+                {required: true, maxlength: rules.email_max, autocomplete: 'email', autofocus: true, inputmode: 'email'}) }}
+
+            {{ ui.field('password', 'password', 'password', translator.trans('password'), '',
+                errors.password is defined ? translator.trans(errors.password) : '',
+                {required: true, autocomplete: 'current-password'}, null, toggle) }}
+
+            <div class="flex items-center justify-between gap-4 -mt-2 mb-5">
+                <label for="remember" class="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+                    <input type="checkbox" id="remember" name="remember" value="1"{% if old.remember %} checked{% endif %}
+                           class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-500">
+                    {{ translator.trans('remember_me') }}
+                </label>
+                <a href="/forgot-password" class="text-sm text-blue-600 hover:text-blue-800 text-right">{{ translator.trans('forgot_password') }}</a>
+            </div>
+
+            <button type="submit" class="w-full bg-blue-600 text-white px-6 py-3 rounded-md font-medium hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                {{ translator.trans('login') }}
+            </button>
+        </form>
+
+        {% include '_social_buttons.twig' %}
+
+        <p class="mt-6 text-center text-sm text-gray-600">
+            {{ translator.trans('no_account') }} <a href="/register" class="text-blue-600 hover:text-blue-800 font-medium">{{ translator.trans('register') }}</a>
+        </p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}{% include '_auth_scripts.twig' %}{% endblock %}

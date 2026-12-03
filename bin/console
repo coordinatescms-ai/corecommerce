@@ -1,0 +1,108 @@
+#!/usr/bin/env php
+<?php
+
+// Handy for trying a task by hand. In production the OS runs only cron_manager.php (see README); the schedule is set in Admin → System → Cron tasks.
+// Usage:
+//   php bin/console queue:work [--limit=50]   run due background jobs (cron every minute, or a supervised loop)
+//   php bin/console delivery:sync             refresh cached carrier directories (cron once a day)
+//   php bin/console delivery:track [--limit=100]  ask the carriers about waybills that are not final yet (cron every 10-15 minutes)
+//   php bin/console cart:prune [--days=90]    delete saved carts nobody touched for that long (cron once a day)
+//   php bin/console orders:cancel-unpaid [--hours=48] [--limit=100]  cancel orders that wait for an online payment too long (cron every 15 minutes)
+//   php bin/console key:generate [--force] [--file=path]  write a new random APP_KEY into .env (first install; --force replaces an existing key)
+//   php bin/console migrate                   run the database migrations that are not done yet (the same as Admin → Migrations)
+//   php bin/console migrate:status            list the migrations and whether they are done
+//   php bin/console update:status|check|prepare|install|finish|rollback   the framework update from the command line (see src/Update/UpdateConsole.php)
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+// First install: needs no database and no booted application, only the .env file.
+if (($argv[1] ?? '') === 'key:generate') {
+    $file = dirname(__DIR__) . '/.env';
+    $force = in_array('--force', $argv, true);
+
+    foreach ($argv as $arg) {
+        if (str_starts_with($arg, '--file=')) {
+            $file = substr($arg, 7);
+        }
+    }
+
+    if (!is_file($file) || !is_writable($file)) {
+        fwrite(STDERR, "The file {$file} is missing or not writable. Copy .env.example to .env first.\n");
+        exit(1);
+    }
+
+    $text = (string) file_get_contents($file);
+    $has = preg_match('/^APP_KEY=(.*)$/m', $text, $m) === 1;
+
+    if ($has && trim($m[1], " \t\r\"'") !== '' && !$force) {
+        fwrite(STDERR, "APP_KEY is already set. A new key makes every secret saved in the database (SMTP password, payment and carrier keys) unreadable; use --force only if you accept that.\n");
+        exit(1);
+    }
+
+    $line = 'APP_KEY=base64:' . base64_encode(random_bytes(32));
+    $text = $has ? (string) preg_replace('/^APP_KEY=.*$/m', $line, $text, 1) : rtrim($text, "\r\n") . "\n" . $line . "\n";
+
+    if (@file_put_contents($file, $text, LOCK_EX) === false) {
+        fwrite(STDERR, "Could not write {$file}.\n");
+        exit(1);
+    }
+
+    echo "APP_KEY written to {$file}.\n";
+    exit(0);
+}
+
+$app = require dirname(__DIR__) . '/bootstrap/cron.php';
+
+$command = $argv[1] ?? '';
+$options = [];
+
+foreach (array_slice($argv, 2) as $arg) {
+    if (preg_match('/^--([a-z-]+)=(.*)$/', $arg, $m)) {
+        $options[$m[1]] = $m[2];
+    }
+}
+
+if ($command === 'migrate' || $command === 'migrate:status') {
+    $runner = \App\Database\Migrations\MigrationRunner::default();
+
+    if ($command === 'migrate:status') {
+        foreach (array_reverse($runner->items()) as $item) {
+            echo str_pad($item['status'], 8), ' ', $item['key'], $item['error'] ? '  ' . preg_replace('/\s+/', ' ', (string) $item['error']) : '', "\n";
+        }
+
+        exit(0);
+    }
+
+    $result = $runner->applyAll();
+    echo $result['done'], " migration(s) run.\n";
+
+    if ($result['failed'] !== null) {
+        fwrite(STDERR, 'Stopped at ' . $result['failed'] . ($result['error'] ? ' (' . $result['error'] . ')' : '') . ". See: php bin/console migrate:status\n");
+        exit(1);
+    }
+
+    exit(0);
+}
+
+if (in_array($command, \App\Update\UpdateConsole::COMMANDS, true)) {
+    exit($app->make(\App\Update\UpdateConsole::class)->run($command));
+}
+
+// The same task classes the cron manager runs: the console and the scheduler can never disagree.
+$commands = ['queue:work' => 'queue_work', 'delivery:sync' => 'delivery_sync', 'delivery:track' => 'delivery_track', 'cart:prune' => 'cart_prune', 'orders:cancel-unpaid' => 'orders_cancel_unpaid'];
+
+if (!isset($commands[$command])) {
+    fwrite(STDERR, "Unknown command. Available: " . implode(', ', array_keys($commands)) . "\n");
+    exit(1);
+}
+
+$task = $app->make(\App\Cron\CronRegistry::class)->get($commands[$command]);
+
+try {
+    echo $task->run($options), "\n";
+} catch (\Throwable $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
+}

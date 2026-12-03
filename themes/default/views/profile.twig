@@ -1,0 +1,66 @@
+{% extends 'layout.twig' %}
+{% import '_price.twig' as m %}
+
+{% block title %}{{ translator.trans('profile') }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+<h1 class="text-3xl font-bold text-gray-900 mb-8">{{ translator.trans('profile') }}</h1>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <div class="space-y-6">
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <div class="text-center mb-4">
+                <div class="w-24 h-24 bg-gray-200 rounded-full mx-auto mb-4 flex items-center justify-center">
+                    <span class="text-gray-400 text-4xl" aria-hidden="true">👤</span>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 break-words">{{ account.name }}</h2>
+                <p class="text-gray-600 break-all">{{ account.email }}</p>
+            </div>
+            <dl class="border-t pt-4 space-y-2 text-sm">
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ translator.trans('users_col_phone') }}</dt><dd class="text-gray-900 text-right">{{ account.phone != '' ? account.phone : '—' }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ translator.trans('users_address_main') }}</dt><dd class="text-gray-900 text-right break-words whitespace-pre-line">{{ account.address != '' ? account.address : '—' }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ translator.trans('users_col_registered') }}</dt><dd class="text-gray-900 text-right">{{ locale.formatDateTime(account.created_at) }}</dd></div>
+            </dl>
+            <div class="border-t mt-4 pt-4">
+                <a href="/profile/edit" class="block w-full text-center bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200 mb-2">{{ translator.trans('profile_edit') }}</a>
+                <a href="/orders" class="block w-full text-center bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200">{{ translator.trans('my_orders') }}</a>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-lg font-semibold text-gray-900 mb-3">{{ translator.trans('users_card_stats') }}</h2>
+            <dl class="space-y-2 text-sm">
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ translator.trans('users_stat_orders') }}</dt><dd class="text-gray-900">{{ stats.count }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ translator.trans('profile_stat_spent') }}</dt>
+                    <dd class="text-gray-900 text-right">{% if stats.money is empty %}{{ m.money(0) }}{% else %}{% for x in stats.money %}<div>{{ m.money(x.ltv, x.currency) }}</div>{% endfor %}{% endif %}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-gray-500">{{ translator.trans('users_stat_last') }}</dt><dd class="text-gray-900">{{ stats.last ? locale.formatDateTime(stats.last) : '—' }}</dd></div>
+            </dl>
+        </div>
+    </div>
+
+    <div class="lg:col-span-2">
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <div class="flex items-center justify-between gap-3 mb-4">
+                <h2 class="text-xl font-semibold text-gray-900">{{ translator.trans('profile_recent_orders') }}</h2>
+                {% if orders is not empty %}<a href="/orders" class="text-sm text-blue-600 hover:text-blue-800">{{ translator.trans('profile_all_orders') }} &rarr;</a>{% endif %}
+            </div>
+            {% if orders is empty %}
+            <p class="text-gray-600">{{ translator.trans('profile_no_orders') }}</p>
+            {% else %}
+            <div class="space-y-4">
+                {% for order in orders %}
+                <a href="/orders/{{ order.id }}" class="block border rounded-md p-4 hover:border-blue-400 hover:bg-blue-50/40 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                        <span class="font-semibold">{{ translator.trans('order_number', {'number': order.id}) }}</span>
+                        <span class="px-2 py-1 rounded-full text-sm font-medium {% if order.status in ['completed', 'delivered'] %}bg-green-100 text-green-800{% elseif order.status in ['new', 'awaiting_payment', 'confirmed', 'picking', 'shipped'] %}bg-yellow-100 text-yellow-800{% else %}bg-gray-100 text-gray-800{% endif %}">{{ translator.trans('order_status_' ~ order.status) }}</span>
+                    </div>
+                    <p class="text-sm text-gray-600">{{ translator.trans('created_at') }}: {{ locale.formatDateTime(order.created_at) }}</p>
+                    <p class="text-sm font-semibold text-gray-900">{{ m.money(order.total, order.currency) }}</p>
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

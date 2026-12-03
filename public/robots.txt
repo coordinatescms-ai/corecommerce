@@ -1,0 +1,25 @@
+# One robots.txt for the whole domain (all languages). Static file: the web server serves it without PHP.
+User-agent: *
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /profile
+Disallow: /orders
+Disallow: /wishlist
+Disallow: /compare
+Disallow: /search
+Disallow: /delivery/
+Disallow: /*?*utm_
+Disallow: /*?*sort=
+Disallow: /*?*q=
+Disallow: /*?*search=
+Allow: /uploads/
+Allow: /assets/
+
+# BEGIN sitemap (managed automatically)
+Sitemap: https://myproject.test/sitemap.xml
+# END sitemap

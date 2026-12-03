@@ -1,0 +1,3 @@
+{# The one place that formats a price: symbol, its position and the separators come from the shop currency (Settings → General).
+   code = an order keeps the currency it was placed in; without it the shop currency is used. #}
+{% macro money(amount, code) %}{{ currency.format(amount, code|default(null)) }}{% endmacro %}

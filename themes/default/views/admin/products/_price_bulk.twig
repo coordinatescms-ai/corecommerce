@@ -1,0 +1,312 @@
+{# Bulk price change: the modal window of the products page. bulk_categories: id, name, depth; bulk_brands: value, label #}
+{% set pb_i18n = {
+    confirm: translator.trans('price_bulk_confirm', {count: ':count'}),
+    async_note: translator.trans('price_bulk_async_note', {limit: ':limit'}),
+    progress: translator.trans('price_bulk_progress', {done: ':done', total: ':total'}),
+    done: translator.trans('price_bulk_done', {changed: ':changed', skipped: ':skipped'}),
+    rolled_back: translator.trans('price_bulk_rolled_back_done', {restored: ':restored', skipped: ':skipped'}),
+    rollback_confirm: translator.trans('price_bulk_rollback_confirm'),
+    generic_error: translator.trans('price_bulk_error_generic'),
+    history_empty: translator.trans('price_bulk_history_empty'),
+    running: translator.trans('price_bulk_running'),
+    statuses: {queued: translator.trans('price_bulk_status_queued'), running: translator.trans('price_bulk_status_running'), done: translator.trans('price_bulk_status_done'), failed: translator.trans('price_bulk_status_failed'), rolling_back: translator.trans('price_bulk_status_rolling_back'), rolled_back: translator.trans('price_bulk_status_rolled_back')},
+    summary: {decrease_percent: translator.trans('price_bulk_sum_decrease_percent', {value: ':value'}), increase_percent: translator.trans('price_bulk_sum_increase_percent', {value: ':value'}), decrease_fixed: translator.trans('price_bulk_sum_decrease_fixed', {value: ':value'}), increase_fixed: translator.trans('price_bulk_sum_increase_fixed', {value: ':value'}), promo: translator.trans('price_bulk_promo'), scope_all: translator.trans('price_bulk_sum_scope_all'), scope: translator.trans('price_bulk_sum_scope', {categories: ':categories', brands: ':brands'})},
+    details: translator.trans('price_bulk_details', {changed: ':changed', skipped: ':skipped'}),
+    restored: translator.trans('price_bulk_history_restored', {restored: ':restored', skipped: ':skipped'}),
+    rollback: translator.trans('price_bulk_rollback')
+} %}
+<dialog id="price-bulk-modal" aria-labelledby="price-bulk-title" data-i18n="{{ pb_i18n|json_encode }}" class="w-full max-w-3xl rounded-lg p-0 shadow-xl backdrop:bg-slate-900/50">
+    <div class="max-h-[90vh] overflow-y-auto p-5">
+        <div class="mb-4 flex items-start justify-between gap-3">
+            <h2 id="price-bulk-title" class="text-lg font-semibold text-slate-900">{{ translator.trans('price_bulk_title') }}</h2>
+            <button type="button" data-pb-close class="-mr-1 -mt-1 rounded-md p-1 text-2xl leading-none text-slate-400 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="{{ translator.trans('close') }}">&times;</button>
+        </div>
+
+        <div data-pb-alert class="mb-4 hidden rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert"></div>
+
+        {# ---- step 1: the form ---- #}
+        <form data-pb-form novalidate>
+            {{ csrf.field()|raw }}
+            <fieldset class="mb-5 rounded-md border border-slate-200 p-4">
+                <legend class="px-2 text-sm font-semibold text-slate-900">{{ translator.trans('price_bulk_scope') }}</legend>
+                <label class="mb-3 inline-flex items-center gap-2 text-sm font-medium text-slate-800">
+                    <input type="checkbox" name="all" value="1" class="rounded border-slate-300" data-pb-all>{{ translator.trans('price_bulk_all') }}
+                </label>
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2" data-pb-lists>
+                    <div>
+                        <p class="mb-1 text-sm font-medium text-slate-700">{{ translator.trans('price_bulk_categories') }}</p>
+                        <div class="max-h-48 overflow-y-auto rounded-md border border-slate-300 bg-white p-2 text-sm">
+                            {% for c in bulk_categories %}
+                            <label class="flex items-center gap-2 py-0.5" style="padding-left: {{ c.depth * 16 }}px">
+                                <input type="checkbox" name="categories[]" value="{{ c.id }}" class="rounded border-slate-300">
+                                <span class="break-words">{{ c.name }}</span>
+                            </label>
+                            {% else %}
+                            <p class="text-slate-500">&mdash;</p>
+                            {% endfor %}
+                        </div>
+                        <label class="mt-2 inline-flex items-center gap-2 text-xs text-slate-600">
+                            <input type="checkbox" name="children" value="1" checked class="rounded border-slate-300">{{ translator.trans('price_bulk_children') }}
+                        </label>
+                    </div>
+                    <div>
+                        <p class="mb-1 text-sm font-medium text-slate-700">{{ translator.trans('price_bulk_brands') }}</p>
+                        <div class="max-h-48 overflow-y-auto rounded-md border border-slate-300 bg-white p-2 text-sm">
+                            {% for b in bulk_brands %}
+                            <label class="flex items-center gap-2 py-0.5">
+                                <input type="checkbox" name="brands[]" value="{{ b.value }}" class="rounded border-slate-300">
+                                <span class="break-words">{{ b.label }}</span>
+                            </label>
+                            {% else %}
+                            <p class="text-slate-500">&mdash;</p>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                <p class="mt-3 text-xs text-slate-500">{{ translator.trans('price_bulk_scope_hint') }}</p>
+            </fieldset>
+
+            <fieldset class="mb-5 rounded-md border border-slate-200 p-4">
+                <legend class="px-2 text-sm font-semibold text-slate-900">{{ translator.trans('price_bulk_operation') }}</legend>
+                <div class="mb-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                    <label class="inline-flex items-center gap-2"><input type="radio" name="direction" value="decrease" checked class="border-slate-300" data-pb-direction>{{ translator.trans('price_bulk_decrease') }}</label>
+                    <label class="inline-flex items-center gap-2"><input type="radio" name="direction" value="increase" class="border-slate-300" data-pb-direction>{{ translator.trans('price_bulk_increase') }}</label>
+                </div>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                        <label for="pb-unit" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('price_bulk_unit') }}</label>
+                        <select id="pb-unit" name="unit" class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="percent">{{ translator.trans('price_bulk_unit_percent') }}</option>
+                            <option value="fixed">{{ translator.trans('price_bulk_unit_fixed') }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="pb-value" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('price_bulk_value') }}</label>
+                        <input id="pb-value" name="value" type="text" inputmode="decimal" autocomplete="off" maxlength="14" class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <p class="mt-1 hidden text-sm text-red-600" role="alert" data-pb-field-error="value"></p>
+                    </div>
+                    <div>
+                        <label for="pb-rounding" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('price_bulk_rounding') }}</label>
+                        <select id="pb-rounding" name="rounding" class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="cents">{{ translator.trans('price_bulk_round_cents') }}</option>
+                            <option value="integer">{{ translator.trans('price_bulk_round_integer') }}</option>
+                        </select>
+                    </div>
+                </div>
+                <label class="mt-4 inline-flex items-center gap-2 text-sm font-medium text-slate-800">
+                    <input type="checkbox" name="promo" value="1" class="rounded border-slate-300" data-pb-promo>{{ translator.trans('price_bulk_promo') }}
+                </label>
+                <p class="mt-1 text-xs text-slate-500" data-pb-hint="promo-decrease" hidden>{{ translator.trans('price_bulk_promo_hint_decrease') }}</p>
+                <p class="mt-1 text-xs text-slate-500" data-pb-hint="promo-increase" hidden>{{ translator.trans('price_bulk_promo_hint_increase') }}</p>
+                <p class="mt-1 text-xs text-slate-500" data-pb-hint="plain">{{ translator.trans('price_bulk_plain_hint') }}</p>
+                <p class="mt-2 text-xs text-slate-500">{{ translator.trans('price_bulk_min_note') }}</p>
+            </fieldset>
+
+            <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" data-pb-close class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</button>
+                <button type="submit" data-pb-preview class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50">{{ translator.trans('price_bulk_preview') }}</button>
+            </div>
+        </form>
+
+        {# ---- step 2: the confirmation ---- #}
+        <div data-pb-confirm hidden>
+            <p class="mb-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-base font-semibold text-amber-900" data-pb-confirm-text></p>
+            <p class="mb-3 text-sm text-slate-600" data-pb-async hidden></p>
+            <div class="mb-4 overflow-x-auto">
+                <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ translator.trans('price_bulk_sample') }}</p>
+                <table class="w-full text-sm">
+                    <thead><tr class="border-b border-slate-200 text-left text-slate-600">
+                        <th class="py-1.5 pr-3 font-semibold">{{ translator.trans('price_bulk_col_product') }}</th>
+                        <th class="py-1.5 pr-3 text-right font-semibold">{{ translator.trans('price_bulk_col_price') }}</th>
+                        <th class="py-1.5 text-right font-semibold">{{ translator.trans('price_bulk_col_old') }}</th>
+                    </tr></thead>
+                    <tbody data-pb-sample></tbody>
+                </table>
+            </div>
+            <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" data-pb-back class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('price_bulk_back') }}</button>
+                <button type="button" data-pb-run class="rounded-md bg-red-600 px-5 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:opacity-50">{{ translator.trans('price_bulk_continue') }}</button>
+            </div>
+        </div>
+
+        {# ---- step 3: progress / result ---- #}
+        <div data-pb-progress hidden>
+            <p class="mb-2 text-sm font-medium text-slate-800" data-pb-progress-text></p>
+            <div class="mb-4 h-3 w-full overflow-hidden rounded bg-slate-200" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-pb-bar>
+                <div class="h-full w-0 bg-blue-600 transition-all motion-reduce:transition-none" data-pb-bar-fill></div>
+            </div>
+            <div class="flex justify-end gap-2" data-pb-progress-actions hidden>
+                <button type="button" data-pb-reload class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('price_bulk_reload') }}</button>
+            </div>
+        </div>
+
+        {# ---- history ---- #}
+        <section class="mt-6 border-t border-slate-200 pt-4" aria-labelledby="price-bulk-history-title">
+            <h3 id="price-bulk-history-title" class="mb-2 text-sm font-semibold text-slate-900">{{ translator.trans('price_bulk_history') }}</h3>
+            <ul class="space-y-2 text-sm" data-pb-history></ul>
+        </section>
+    </div>
+</dialog>
+
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var modal = document.getElementById('price-bulk-modal');
+    var openers = document.querySelectorAll('[data-pb-open]');
+    if (!modal || !openers.length) return;
+    var i18n = JSON.parse(modal.dataset.i18n);
+    var form = modal.querySelector('[data-pb-form]');
+    var steps = {form: form, confirm: modal.querySelector('[data-pb-confirm]'), progress: modal.querySelector('[data-pb-progress]')};
+    var alertBox = modal.querySelector('[data-pb-alert]');
+    var historyList = modal.querySelector('[data-pb-history]');
+    var runButton = modal.querySelector('[data-pb-run]');
+    var previewButton = modal.querySelector('[data-pb-preview]');
+    var pollTimer = null, finishedWork = false;
+
+    function fill(text, vars) { Object.keys(vars).forEach(function (k) { text = text.split(':' + k).join(vars[k]); }); return text; }
+    function show(step) { Object.keys(steps).forEach(function (k) { steps[k].hidden = k !== step; }); }
+    function error(message) { alertBox.textContent = message || ''; alertBox.classList.toggle('hidden', !message); }
+    function fieldErrors(errors) {
+        modal.querySelectorAll('[data-pb-field-error]').forEach(function (p) { var m = errors && errors[p.dataset.pbFieldError]; p.textContent = m || ''; p.classList.toggle('hidden', !m); });
+    }
+    function post(url, data) {
+        return fetch(url, {method: 'POST', body: data, headers: {'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': form.querySelector('input[type=hidden]').value}, credentials: 'same-origin'})
+            .then(function (r) { return r.json().then(function (j) { j.httpStatus = r.status; return j; }); });
+    }
+    function get(url) { return fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin'}).then(function (r) { return r.json(); }); }
+    function formData() {
+        var data = new FormData(form);
+        return data;
+    }
+
+    // the hints follow the chosen operation; the lists are not used when "all products" is ticked
+    function syncForm() {
+        var all = form.elements.all.checked;
+        modal.querySelectorAll('[data-pb-lists] input').forEach(function (i) { i.disabled = all; });
+        modal.querySelector('[data-pb-lists]').classList.toggle('opacity-50', all);
+        var promo = form.elements.promo.checked, decrease = form.elements.direction.value === 'decrease';
+        modal.querySelectorAll('[data-pb-hint]').forEach(function (p) {
+            var kind = p.dataset.pbHint;
+            p.hidden = kind === 'plain' ? promo : (kind === 'promo-decrease' ? !(promo && decrease) : !(promo && !decrease));
+        });
+    }
+    form.addEventListener('change', syncForm);
+
+    function sampleRows(rows) {
+        var body = modal.querySelector('[data-pb-sample]');
+        body.textContent = '';
+        rows.forEach(function (r) {
+            var tr = document.createElement('tr'); tr.className = 'border-b border-slate-100';
+            var name = document.createElement('td'); name.className = 'py-1.5 pr-3 break-words'; name.textContent = r.name;
+            var price = document.createElement('td'); price.className = 'py-1.5 pr-3 text-right whitespace-nowrap'; price.textContent = r.price + ' → ' + r.new_price;
+            var old = document.createElement('td'); old.className = 'py-1.5 text-right whitespace-nowrap text-slate-600';
+            old.textContent = (r.old_price === null ? '—' : r.old_price) + ' → ' + (r.new_old_price === null ? '—' : r.new_old_price);
+            tr.appendChild(name); tr.appendChild(price); tr.appendChild(old); body.appendChild(tr);
+        });
+    }
+
+    function summary(b) {
+        var text = i18n.summary[b.direction + '_' + b.unit].replace(':value', b.value);
+        if (b.promo) text += ' · ' + i18n.summary.promo;
+        text += ' · ' + (b.all ? i18n.summary.scope_all : fill(i18n.summary.scope, {categories: b.categories, brands: b.brands}));
+        return text;
+    }
+
+    function renderHistory(batches) {
+        historyList.textContent = '';
+        if (!batches.length) { var li = document.createElement('li'); li.className = 'text-slate-500'; li.textContent = i18n.history_empty; historyList.appendChild(li); return; }
+        batches.forEach(function (b) {
+            var li = document.createElement('li'); li.className = 'rounded-md border border-slate-200 p-3';
+            var head = document.createElement('div'); head.className = 'flex flex-wrap items-center justify-between gap-2';
+            var title = document.createElement('span'); title.className = 'font-medium text-slate-900'; title.textContent = '#' + b.id + ' · ' + summary(b);
+            var badge = document.createElement('span'); badge.className = 'rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700'; badge.textContent = i18n.statuses[b.status] || b.status;
+            head.appendChild(title); head.appendChild(badge); li.appendChild(head);
+            var meta = document.createElement('p'); meta.className = 'mt-1 text-xs text-slate-500';
+            var line = b.created_at + (b.user ? ' · ' + b.user : '') + ' · ' + fill(i18n.details, {changed: b.changed, skipped: b.skipped});
+            if (b.status === 'rolled_back') line += ' · ' + fill(i18n.restored, {restored: b.restored, skipped: b.restore_skipped});
+            if (b.error) line += ' · ' + b.error;
+            meta.textContent = line; li.appendChild(meta);
+            if (b.rollbackable) {
+                var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'mt-2 rounded-md border border-red-200 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50';
+                btn.textContent = i18n.rollback; btn.dataset.pbRollback = b.id; li.appendChild(btn);
+            }
+            historyList.appendChild(li);
+        });
+    }
+    function loadHistory() { return get('/admin/price-bulk/history').then(function (j) { if (j.ok) renderHistory(j.batches); return j; }); }
+
+    function progress(b, rollback) {
+        var total = rollback ? b.changed : b.total, done = rollback ? (b.restored + b.restore_skipped) : b.processed;
+        var percent = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0;
+        modal.querySelector('[data-pb-bar]').setAttribute('aria-valuenow', String(percent));
+        modal.querySelector('[data-pb-bar-fill]').style.width = percent + '%';
+        modal.querySelector('[data-pb-progress-text]').textContent = fill(i18n.progress, {done: done, total: total});
+    }
+    function finish(b, rollback) {
+        finishedWork = true;
+        progress(b, rollback);
+        modal.querySelector('[data-pb-bar-fill]').style.width = '100%';
+        var text = b.status === 'failed' ? (b.error || i18n.generic_error) : (rollback ? fill(i18n.rolled_back, {restored: b.restored, skipped: b.restore_skipped}) : fill(i18n.done, {changed: b.changed, skipped: b.skipped}));
+        modal.querySelector('[data-pb-progress-text]').textContent = text;
+        modal.querySelector('[data-pb-progress-actions]').hidden = false;
+        loadHistory();
+    }
+    function poll(id, rollback) {
+        clearTimeout(pollTimer);
+        get('/admin/price-bulk/status?id=' + id).then(function (j) {
+            if (!j.ok) { error(j.message); return; }
+            var b = j.batch;
+            if (b.active) { progress(b, rollback); pollTimer = setTimeout(function () { poll(id, rollback); }, 2000); }
+            else { finish(b, rollback); }
+        }).catch(function () { pollTimer = setTimeout(function () { poll(id, rollback); }, 4000); });
+    }
+    function track(j, rollback) {
+        show('progress');
+        modal.querySelector('[data-pb-progress-actions]').hidden = true;
+        progress(j.batch, rollback);
+        if (j.batch.active) { poll(j.batch.id, rollback); } else { finish(j.batch, rollback); }
+    }
+
+    openers.forEach(function (o) { o.addEventListener('click', function () {
+        error(''); fieldErrors({}); syncForm();
+        if (!finishedWork) { show('form'); }
+        if (!modal.open) modal.showModal();
+        loadHistory().then(function (j) { if (j && j.active) { get('/admin/price-bulk/status?id=' + j.active).then(function (s) { if (s.ok) { track(s, s.batch.status === 'rolling_back'); } }); } });
+    }); });
+    modal.querySelectorAll('[data-pb-close]').forEach(function (b) { b.addEventListener('click', function () { modal.close(); if (finishedWork) location.reload(); }); });
+    modal.addEventListener('cancel', function () { clearTimeout(pollTimer); });
+    modal.querySelector('[data-pb-reload]').addEventListener('click', function () { location.reload(); });
+    modal.querySelector('[data-pb-back]').addEventListener('click', function () { error(''); show('form'); });
+
+    form.addEventListener('submit', function (event) {
+        event.preventDefault(); error(''); fieldErrors({}); previewButton.disabled = true;
+        post('/admin/price-bulk/preview', formData()).then(function (j) {
+            if (!j.ok) { error(j.message || i18n.generic_error); fieldErrors(j.errors || {}); return; }
+            modal.querySelector('[data-pb-confirm-text]').textContent = fill(i18n.confirm, {count: j.matched});
+            var note = modal.querySelector('[data-pb-async]');
+            note.hidden = !j.async; note.textContent = j.async ? fill(i18n.async_note, {limit: j.limit}) : '';
+            sampleRows(j.sample);
+            runButton.disabled = j.matched === 0;
+            show('confirm');
+        }).catch(function () { error(i18n.generic_error); }).finally(function () { previewButton.disabled = false; });
+    });
+
+    runButton.addEventListener('click', function () {
+        error(''); runButton.disabled = true;
+        post('/admin/price-bulk/run', formData()).then(function (j) {
+            if (!j.ok) { error(j.message || i18n.generic_error); if (j.batch) { track({batch: j.batch}, false); } return; }
+            track(j, false);
+        }).catch(function () { error(i18n.generic_error); }).finally(function () { runButton.disabled = false; });
+    });
+
+    historyList.addEventListener('click', function (event) {
+        var btn = event.target.closest('[data-pb-rollback]');
+        if (!btn || !window.confirm(i18n.rollback_confirm)) return;
+        error(''); btn.disabled = true;
+        var data = new FormData(); data.append('id', btn.dataset.pbRollback); data.append('csrf_token', form.querySelector('input[type=hidden]').value);
+        post('/admin/price-bulk/rollback', data).then(function (j) {
+            if (!j.ok) { error(j.message || i18n.generic_error); btn.disabled = false; return; }
+            track(j, true);
+        }).catch(function () { error(i18n.generic_error); btn.disabled = false; });
+    });
+})();
+</script>

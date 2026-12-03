@@ -1,0 +1,39 @@
+{% extends 'layout.twig' %}
+{% import '_price.twig' as m %}
+
+{% block title %}{{ translator.trans('my_orders') }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-8">
+    <h1 class="text-3xl font-bold text-gray-900">{{ translator.trans('my_orders') }}</h1>
+    <a href="/profile" class="text-sm text-gray-600 hover:text-gray-900">&larr; {{ translator.trans('profile') }}</a>
+</div>
+
+<div class="bg-white rounded-lg shadow-md p-6">
+    {% if data.rows is empty %}
+    <p class="text-gray-600">{{ translator.trans('profile_no_orders') }}</p>
+    {% else %}
+    <div class="space-y-4">
+        {% for order in data.rows %}
+        <a href="/orders/{{ order.id }}" class="block border rounded-md p-4 hover:border-blue-400 hover:bg-blue-50/40 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                <span class="font-semibold">{{ translator.trans('order_number', {'number': order.id}) }}</span>
+                <span class="px-2 py-1 rounded-full text-sm font-medium {% if order.status in ['completed', 'delivered'] %}bg-green-100 text-green-800{% elseif order.status in ['new', 'awaiting_payment', 'confirmed', 'picking', 'shipped'] %}bg-yellow-100 text-yellow-800{% else %}bg-gray-100 text-gray-800{% endif %}">{{ translator.trans('order_status_' ~ order.status) }}</span>
+            </div>
+            <p class="text-sm text-gray-600">{{ translator.trans('created_at') }}: {{ locale.formatDateTime(order.created_at) }}</p>
+            <p class="text-sm font-semibold text-gray-900">{{ m.money(order.total, order.currency) }}</p>
+        </a>
+        {% endfor %}
+    </div>
+    {% if data.pages > 1 %}
+    <nav class="flex items-center justify-between gap-3 mt-6 pt-4 border-t text-sm" aria-label="{{ translator.trans('pagination') }}">
+        <span class="text-gray-500">{{ translator.trans('pagination_summary', {page: data.page, pages: data.pages, total: data.total}) }}</span>
+        <span class="flex gap-2">
+            {% if data.page > 1 %}<a href="/orders?page={{ data.page - 1 }}" class="rounded-md border border-gray-300 px-3 py-1.5 text-gray-700 hover:bg-gray-100">&larr; {{ translator.trans('previous') }}</a>{% endif %}
+            {% if data.page < data.pages %}<a href="/orders?page={{ data.page + 1 }}" class="rounded-md border border-gray-300 px-3 py-1.5 text-gray-700 hover:bg-gray-100">{{ translator.trans('next') }} &rarr;</a>{% endif %}
+        </span>
+    </nav>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

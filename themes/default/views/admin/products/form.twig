@@ -1,0 +1,907 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{# A size with its unit: the field and a list of units next to it. Switching the unit converts the typed number (script at the end of the page). #}
+{% macro measure(field, label, kind, value, unit, error) %}
+<div class="mb-5" data-measure data-kind="{{ kind }}">
+    <label for="{{ field }}" class="block text-sm font-medium text-slate-700 mb-1">{{ label }}</label>
+    <div class="flex rounded-md shadow-sm">
+        <input id="{{ field }}" name="{{ field }}" type="text" inputmode="decimal" autocomplete="off" maxlength="14" value="{{ value }}"
+               class="block w-full min-w-0 rounded-l-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ error ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}"
+               aria-invalid="{{ error ? 'true' : 'false' }}" aria-describedby="{{ field }}-error" data-measure-value>
+        <select name="{{ field }}_unit" aria-label="{{ translator.trans('product_unit_of', {field: label}) }}" data-measure-unit data-current="{{ unit }}"
+                class="rounded-r-md border border-l-0 border-slate-300 bg-slate-50 px-2 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            {% for u in units.unitsOf(kind) %}<option value="{{ u }}"{% if u == unit %} selected{% endif %}>{{ translator.trans('unit_' ~ u) }}</option>{% endfor %}
+        </select>
+    </div>
+    <p id="{{ field }}-error" class="mt-1 text-sm text-red-600{% if not error %} hidden{% endif %}" role="alert">{{ error }}</p>
+</div>
+{% endmacro %}
+
+{% set editing = product is not null %}
+{% block title %}{{ translator.trans(editing ? 'admin_product_edit' : 'admin_new_product') }}{% endblock %}
+
+{% block content %}
+{% set e = errors %}
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans(editing ? 'admin_product_edit' : 'admin_new_product') }}</h1>
+    <a href="/admin/products" class="text-sm text-slate-600 hover:text-slate-900">&larr; {{ translator.trans('back_to_list') }}</a>
+</div>
+
+{% if e is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<form method="POST" action="{{ editing ? '/admin/products/' ~ product.id : '/admin/products' }}" enctype="multipart/form-data" novalidate data-product-form
+      data-msg-name-required="{{ translator.trans('error_product_name_required') }}"
+      data-msg-name-short="{{ translator.trans('error_product_name_short', {min: rules.name_min}) }}"
+      data-msg-slug-invalid="{{ translator.trans('error_slug_invalid') }}"
+      data-msg-brand-required="{{ translator.trans('error_product_brand_required') }}"
+      data-msg-price-required="{{ translator.trans('error_product_price_required') }}"
+      data-label-recommended="{{ translator.trans('seo_recommended') }}">
+    {{ csrf.field()|raw }}
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div class="xl:col-span-2 space-y-6">
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="main-info">
+                <h2 id="main-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('product_main_info') }}</h2>
+                <div class="p-5">
+                    {{ f.input('name', 'name', translator.trans('product_name'), values.name, e.name is defined ? translator.trans(e.name, {min: rules.name_min, max: rules.name_max}) : '',
+                        {required: true, maxlength: rules.name_max, autocomplete: 'off', autofocus: not editing}) }}
+
+                    {{ f.input('slug', 'slug', translator.trans('product_slug'), values.slug, e.slug is defined ? translator.trans(e.slug, {max: rules.slug_max}) : '',
+                        {maxlength: rules.slug_max, autocomplete: 'off', spellcheck: 'false', 'data-auto': editing ? '0' : '1'},
+                        translator.trans('product_slug_hint'), '/products/') }}
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-5">
+                        {{ f.select('category_id', 'category_id', translator.trans('product_category'), values.category_id, category_options, e.category_id is defined ? translator.trans(e.category_id) : '') }}
+                        <div>
+                            {{ f.select('brand_id', 'brand_id', translator.trans('product_brand') ~ ' *', values.brand_id, brand_options, e.brand_id is defined ? translator.trans(e.brand_id) : '') }}
+                            <p class="-mt-3 mb-5 text-xs"><a href="/admin/brands" class="text-blue-600 hover:underline">{{ translator.trans('brands_manage') }}</a></p>
+                        </div>
+                    </div>
+                    {{ f.select('tax_class_id', 'tax_class_id', translator.trans('tax_class_product'), values.tax_class_id, tax_class_options, e.tax_class_id is defined ? translator.trans(e.tax_class_id) : '', translator.trans('tax_class_product_hint')) }}
+
+                    <div class="mb-5">
+                        <label for="product-description-editor" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('product_description') }}</label>
+                        <div class="rounded-md border shadow-sm focus-within:ring-2 {{ e.description is defined ? 'border-red-500 focus-within:ring-red-500' : 'border-slate-300 focus-within:ring-blue-500' }}">
+                            <div class="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2" role="toolbar" aria-label="{{ translator.trans('content_editor_toolbar') }}">
+                                <button type="button" data-command="bold" class="editor-tool" aria-label="{{ translator.trans('content_bold') }}" title="{{ translator.trans('content_bold') }}"><strong>B</strong></button>
+                                <button type="button" data-command="italic" class="editor-tool" aria-label="{{ translator.trans('content_italic') }}" title="{{ translator.trans('content_italic') }}"><em>I</em></button>
+                                <button type="button" data-command="insertUnorderedList" class="editor-tool" aria-label="{{ translator.trans('content_bulleted_list') }}" title="{{ translator.trans('content_bulleted_list') }}">• {{ translator.trans('content_list') }}</button>
+                                <button type="button" data-command="insertOrderedList" class="editor-tool" aria-label="{{ translator.trans('product_numbered_list') }}" title="{{ translator.trans('product_numbered_list') }}">1. {{ translator.trans('content_list') }}</button>
+                                <button type="button" data-command="formatBlock" data-value="h2" class="editor-tool" aria-label="{{ translator.trans('content_heading') }}" title="{{ translator.trans('content_heading') }}">H2</button>
+                                <button type="button" data-command="formatBlock" data-value="p" class="editor-tool" aria-label="{{ translator.trans('content_paragraph') }}" title="{{ translator.trans('content_paragraph') }}">P</button>
+                                <button type="button" data-editor-link class="editor-tool" aria-label="{{ translator.trans('content_insert_link') }}" title="{{ translator.trans('content_insert_link') }}">{{ icons.icon('external', 'h-4 w-4') }}</button>
+                            </div>
+                            <div id="product-description-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="{{ translator.trans('product_description') }}" data-link-prompt="{{ translator.trans('content_link_prompt') }}" class="product-editor min-h-48 max-h-[32rem] overflow-y-auto p-4 text-sm leading-7 text-slate-800 focus:outline-none">{{ values.description|raw }}</div>
+                        </div>
+                        <textarea id="description" name="description" class="hidden" aria-hidden="true" tabindex="-1">{{ values.description }}</textarea>
+                        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('product_description_hint') }}</p>
+                        {% if e.description is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.description, {max: rules.description_max}) }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="price-info">
+                <h2 id="price-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('product_price_stock') }}</h2>
+                <div class="p-5">
+                    <p class="mb-4 text-sm text-slate-600{% if option_state is empty %} hidden{% endif %}" data-base-note>{{ translator.trans('product_base_price_note') }}</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5">
+                        {{ f.input('price', 'price', translator.trans('product_price'), values.price, e.price is defined ? translator.trans(e.price) : '',
+                            {required: true, type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: 13}) }}
+                        {{ f.input('old_price', 'old_price', translator.trans('product_old_price'), values.old_price, e.old_price is defined ? translator.trans(e.old_price) : '',
+                            {type: 'text', inputmode: 'decimal', autocomplete: 'off', maxlength: 13}, translator.trans('product_old_price_hint')) }}
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-5{% if option_state is not empty %} hidden{% endif %}" data-default-sku>
+                        {{ f.input('stock', 'stock', translator.trans('product_stock'), values.stock, e.stock is defined ? translator.trans(e.stock) : '',
+                            {type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: 14}) }}
+                        {{ f.input('sku', 'sku', translator.trans('product_sku'), values.sku, e.sku is defined ? translator.trans(e.sku, {max: rules.sku_max}) : '',
+                            {maxlength: rules.sku_max, autocomplete: 'off', spellcheck: 'false'}, translator.trans('product_sku_hint')) }}
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="opt-info" data-opts>
+                <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="opt-info" class="text-lg font-semibold text-slate-900">{{ translator.trans('product_options') }}</h2>
+                    <a href="/admin/attributes" class="text-xs text-blue-600 hover:underline">{{ translator.trans('product_attributes_manage') }}</a>
+                </div>
+                <div class="p-5">
+                    {% if option_definitions is empty %}
+                    <p class="text-sm text-slate-500">{{ translator.trans('product_options_none_defined') }}</p>
+                    {% else %}
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('product_options_hint') }}</p>
+                    {% if e.variants is defined %}
+                    <p class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans(e.variants, {max: variants_max}) }}</p>
+                    {% endif %}
+                    <p class="text-sm text-slate-500 mb-4 hidden" data-opt-empty>{{ translator.trans('product_options_empty') }}</p>
+
+                    <div class="space-y-3" data-opt-list>
+                        {% for def in option_definitions %}
+                        {% set id = def.id %}
+                        {% set on = option_state[id] is defined %}
+                        {% set state = on ? option_state[id] : {} %}
+                        {% set attrError = e['opt_' ~ id] is defined ? e['opt_' ~ id] : '' %}
+                        <div class="rounded-md border p-4 {{ attrError ? 'border-red-300' : 'border-slate-200' }}" data-opt-row="{{ id }}" data-name="{{ def.name }}" data-group="{{ def.group }}"{% if not on %} hidden{% endif %}>
+                            <input type="hidden" name="opt[{{ id }}][on]" value="{{ on ? '1' : '0' }}" data-opt-on>
+                            <div class="flex items-start justify-between gap-3 mb-3">
+                                <div class="min-w-0">
+                                    <span class="block text-sm font-medium text-slate-800 break-words">{{ def.name }}</span>
+                                    {% if def.group %}<span class="text-xs text-slate-400">{{ def.group }}</span>{% endif %}
+                                </div>
+                                <button type="button" class="shrink-0 text-xs text-red-600 hover:underline" data-opt-remove aria-label="{{ translator.trans('product_attribute_remove') }}: {{ def.name }}">{{ translator.trans('product_attribute_remove') }}</button>
+                            </div>
+                            <p class="text-xs text-slate-500 mb-2">{{ translator.trans('product_option_values_hint') }}</p>
+                            <ul class="space-y-2">
+                                {% for value in def.values %}
+                                {% set picked = state[value.id] is defined %}
+                                {% set valueError = e['optv_' ~ id ~ '_' ~ value.id] is defined ? e['optv_' ~ id ~ '_' ~ value.id] : '' %}
+                                <li class="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1">
+                                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 min-w-[6rem] sm:min-w-[8rem]">
+                                        <input type="checkbox" name="opt[{{ id }}][values][{{ value.id }}][on]" value="1" class="rounded border-slate-300" data-opt-check data-label="{{ value.label }}" data-value="{{ value.id }}"{% if picked %} checked{% endif %}>
+                                        {{ value.label }}
+                                    </label>
+                                    <span class="inline-flex items-center gap-1">
+                                        <select name="opt[{{ id }}][values][{{ value.id }}][sign]" data-opt-sign aria-label="{{ translator.trans('product_option_sign') }}: {{ value.label }}"
+                                                class="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"{% if not picked %} disabled{% endif %}>
+                                            <option value="+"{% if not picked or state[value.id].sign == '+' %} selected{% endif %}>+ {{ translator.trans('product_option_plus') }}</option>
+                                            <option value="-"{% if picked and state[value.id].sign == '-' %} selected{% endif %}>&minus; {{ translator.trans('product_option_minus') }}</option>
+                                        </select>
+                                        <input type="text" name="opt[{{ id }}][values][{{ value.id }}][amount]" value="{{ picked ? state[value.id].amount : '' }}" inputmode="decimal" autocomplete="off" maxlength="13" placeholder="0.00" data-opt-amount
+                                               aria-label="{{ translator.trans('product_option_amount') }}: {{ value.label }}"
+                                               class="w-24 sm:w-28 rounded-md border px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ valueError ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}"{% if not picked %} disabled{% endif %}>
+                                    </span>
+                                    {% if valueError %}<span class="text-sm text-red-600 w-full" role="alert">{{ translator.trans(valueError) }}</span>{% endif %}
+                                </li>
+                                {% else %}
+                                <li class="text-sm text-slate-400">{{ translator.trans('product_attribute_no_values') }}</li>
+                                {% endfor %}
+                            </ul>
+                            {% if attrError %}<p class="mt-2 text-sm text-red-600" role="alert">{{ translator.trans(attrError) }}</p>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mt-4 flex flex-col sm:flex-row gap-2 sm:items-end">
+                        <div class="flex-1 sm:max-w-sm">
+                            <label for="opt-add" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('product_option_add') }}</label>
+                            <select id="opt-add" data-opt-add class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400"></select>
+                        </div>
+                        <button type="button" data-opt-add-button class="rounded-md border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white">{{ translator.trans('add') }}</button>
+                    </div>
+                    <p class="mt-2 text-xs text-amber-700 hidden" data-opt-none role="status">{{ translator.trans('product_options_none_left') }}</p>
+
+                    <div class="mt-6 hidden" data-variants
+                         data-rows="{{ variant_rows|json_encode }}" data-errors="{{ variant_errors|json_encode }}"
+                         data-label-sku="{{ translator.trans('product_variant_sku') }}" data-label-stock="{{ translator.trans('product_variant_stock') }}" data-label-active="{{ translator.trans('product_variant_active') }}" data-placeholder-sku="{{ translator.trans('product_variant_sku_auto') }}">
+                        <h3 class="text-base font-semibold text-slate-900 mb-1">{{ translator.trans('product_variants') }}</h3>
+                        <p class="text-xs text-slate-500 mb-3">{{ translator.trans('product_variants_hint', {max: variants_max}) }}</p>
+                        <p class="mb-3 text-sm text-red-600 hidden" role="alert" data-variants-limit>{{ translator.trans('error_product_variants_limit', {max: variants_max}) }}</p>
+                        <div class="overflow-x-auto rounded-md border border-slate-200">
+                            <table class="w-full min-w-[640px] text-sm">
+                                <thead>
+                                    <tr class="text-left text-slate-600 bg-slate-50 border-b border-slate-200">
+                                        <th scope="col" class="px-3 py-2 font-semibold">{{ translator.trans('product_variant_name') }}</th>
+                                        <th scope="col" class="px-3 py-2 font-semibold">{{ translator.trans('product_variant_sku') }}</th>
+                                        <th scope="col" class="px-3 py-2 font-semibold text-right">{{ translator.trans('product_variant_price') }}</th>
+                                        <th scope="col" class="px-3 py-2 font-semibold text-right">{{ translator.trans('product_variant_old_price') }}</th>
+                                        <th scope="col" class="px-3 py-2 font-semibold">{{ translator.trans('product_variant_stock') }}</th>
+                                        <th scope="col" class="px-3 py-2 font-semibold text-center">{{ translator.trans('product_variant_active') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-variants-body></tbody>
+                            </table>
+                        </div>
+                        <p class="mt-2 text-xs text-slate-500">{{ translator.trans('product_variants_stock_note') }}</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="attr-info" data-attrs data-category-map="{{ category_map|json_encode }}">
+                <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="attr-info" class="text-lg font-semibold text-slate-900">{{ translator.trans('product_attributes') }}</h2>
+                    <a href="/admin/attributes" class="text-xs text-blue-600 hover:underline">{{ translator.trans('product_attributes_manage') }}</a>
+                </div>
+                <div class="p-5">
+                    {% if definitions is empty %}
+                    <p class="text-sm text-slate-500">{{ translator.trans('product_attributes_none_defined') }}</p>
+                    {% else %}
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('product_attributes_hint') }}</p>
+                    <p class="text-sm text-slate-500 mb-4 hidden" data-attr-empty>{{ translator.trans('product_attributes_empty') }}</p>
+
+                    <div class="space-y-3" data-attr-list>
+                        {% for def in definitions %}
+                        {% set id = def.id %}
+                        {% set on = attr_active[id] is defined %}
+                        {% set value = attr_values[id] is defined ? attr_values[id] : (def.type == 'multiselect' ? [] : '') %}
+                        {% set error = e['attr_' ~ id] is defined ? e['attr_' ~ id] : '' %}
+                        <div class="rounded-md border p-4 {{ error ? 'border-red-300' : 'border-slate-200' }}" data-attr-row="{{ id }}" data-name="{{ def.name }}" data-group="{{ def.group }}"{% if not on %} hidden{% endif %}>
+                            <input type="hidden" name="attr[{{ id }}][on]" value="{{ on ? '1' : '0' }}" data-attr-on>
+                            <div class="flex items-start justify-between gap-3 mb-2">
+                                <div class="min-w-0">
+                                    <label for="attr-{{ id }}" class="block text-sm font-medium text-slate-800 break-words" id="attr-label-{{ id }}">{{ def.name }}{% if def.unit %} <span class="text-slate-500 font-normal">({{ def.unit }})</span>{% endif %}</label>
+                                    {% if def.group %}<span class="text-xs text-slate-400">{{ def.group }}</span>{% endif %}
+                                </div>
+                                <button type="button" class="shrink-0 text-xs text-red-600 hover:underline" data-attr-remove aria-label="{{ translator.trans('product_attribute_remove') }}: {{ def.name }}">{{ translator.trans('product_attribute_remove') }}</button>
+                            </div>
+
+                            {% if def.type == 'boolean' %}
+                            <select id="attr-{{ id }}" name="attr[{{ id }}][value]" data-attr-control class="block w-full sm:max-w-xs rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">{{ translator.trans('product_attribute_unset') }}</option>
+                                <option value="1"{% if value == '1' %} selected{% endif %}>{{ translator.trans('yes') }}</option>
+                                <option value="0"{% if value == '0' and value != '' %} selected{% endif %}>{{ translator.trans('no') }}</option>
+                            </select>
+                            {% elseif def.type == 'select' %}
+                            <select id="attr-{{ id }}" name="attr[{{ id }}][value]" data-attr-control class="block w-full sm:max-w-xs rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">{{ translator.trans('product_attribute_unset') }}</option>
+                                {% for option in def.values %}
+                                <option value="{{ option.id }}"{% if (option.id ~ '') == (value ~ '') %} selected{% endif %}>{{ option.label }}</option>
+                                {% endfor %}
+                            </select>
+                            {% elseif def.type == 'multiselect' %}
+                            <div class="flex flex-wrap gap-x-5 gap-y-2" role="group" aria-labelledby="attr-label-{{ id }}">
+                                {% for option in def.values %}
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                                    <input type="checkbox" name="attr[{{ id }}][values][]" value="{{ option.id }}" data-attr-control class="rounded border-slate-300"{% if (option.id ~ '') in value %} checked{% endif %}>
+                                    {{ option.label }}
+                                </label>
+                                {% else %}
+                                <span class="text-sm text-slate-400">{{ translator.trans('product_attribute_no_values') }}</span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <div class="flex rounded-md shadow-sm sm:max-w-xs">
+                                <input id="attr-{{ id }}" name="attr[{{ id }}][value]" type="text" inputmode="decimal" autocomplete="off" value="{{ value }}" data-attr-control
+                                       class="block w-full min-w-0 border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ def.unit ? 'rounded-l-md' : 'rounded-md' }} {{ error ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                                {% if def.unit %}<span class="inline-flex items-center px-3 rounded-r-md border border-l-0 border-slate-300 bg-slate-50 text-slate-500 text-sm whitespace-nowrap">{{ def.unit }}</span>{% endif %}
+                            </div>
+                            {% endif %}
+                            {% if error %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(error, {scale: def.scale}) }}</p>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mt-4 flex flex-col sm:flex-row gap-2 sm:items-end">
+                        <div class="flex-1 sm:max-w-sm">
+                            <label for="attr-add" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('product_attribute_add') }}</label>
+                            <select id="attr-add" data-attr-add class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-400"></select>
+                        </div>
+                        <button type="button" data-attr-add-button class="rounded-md border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white">{{ translator.trans('add') }}</button>
+                    </div>
+                    <p class="mt-2 text-xs text-amber-700 hidden" data-attr-none role="status">{{ translator.trans('product_attributes_none_left') }}</p>
+                    <p class="mt-3 text-xs text-slate-500 hidden" data-attr-category-note role="status">{{ translator.trans('product_attributes_category_added') }}</p>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="seo-info">
+                <h2 id="seo-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('seo_settings') }}</h2>
+                <div class="p-5">
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('seo_fallback_hint') }}</p>
+                    {{ f.textarea('meta_title', 'meta_title', translator.trans('meta_title'), values.meta_title, e.meta_title is defined ? translator.trans(e.meta_title, {max: rules.meta_title_max}) : '',
+                        {rows: 2, maxlength: rules.meta_title_max}, null, {max: rules.meta_title_max, recommended: 60}) }}
+                    {{ f.textarea('meta_description', 'meta_description', translator.trans('meta_description'), values.meta_description, e.meta_description is defined ? translator.trans(e.meta_description, {max: rules.meta_description_max}) : '',
+                        {rows: 4, maxlength: rules.meta_description_max}, null, {max: rules.meta_description_max, recommended: 160}) }}
+                </div>
+            </section>
+        </div>
+
+        <div class="space-y-6">
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="photo-info"
+                     data-gallery data-max="{{ rules.photos_max }}" data-max-bytes="{{ rules.photo_max_bytes }}"
+                     data-existing="{{ photos|json_encode }}"
+                     data-msg-type="{{ translator.trans('error_image_type') }}"
+                     data-msg-size="{{ translator.trans('error_image_size', {size: rules.photo_max_mb}) }}"
+                     data-msg-limit="{{ translator.trans('error_product_images_limit', {max: rules.photos_max}) }}"
+                     data-label-main="{{ translator.trans('product_photo_main') }}"
+                     data-label-make-main="{{ translator.trans('product_photo_make_main') }}"
+                     data-label-delete="{{ translator.trans('product_photo_delete') }}">
+                <h2 id="photo-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('product_photos') }}</h2>
+                <div class="p-5">
+                    {% if photos_lost %}
+                    <p class="mb-4 rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800" role="status">{{ translator.trans('product_photos_reselect') }}</p>
+                    {% endif %}
+                    <input type="file" id="images" name="images[]" multiple accept="image/jpeg,image/png,image/webp" class="sr-only" tabindex="-1" data-gallery-input>
+                    <input type="hidden" name="main_image" value="" data-gallery-main>
+                    <div data-gallery-deleted></div>
+
+                    <ul class="grid grid-cols-2 gap-3 mb-4" data-gallery-grid></ul>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="button" data-gallery-add class="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed">
+                            {{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('product_photos_add') }}
+                        </button>
+                        <span class="text-sm text-slate-500" data-gallery-counter aria-live="polite"></span>
+                    </div>
+                    <p class="mt-2 text-xs text-slate-500">{{ translator.trans('product_photos_hint', {max: rules.photos_max, size: rules.photo_max_mb}) }}</p>
+                    <p class="mt-2 text-sm text-red-600 hidden" role="alert" data-gallery-error></p>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="promo-info">
+                <h2 id="promo-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('product_promo') }}</h2>
+                <div class="p-5">
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('product_promo_hint') }}</p>
+                    <div class="space-y-2">
+                        {% for key in ['hit', 'sale', 'new', 'recommended'] %}
+                        <label class="flex items-center gap-2 text-sm text-slate-800">
+                            <input type="checkbox" name="promo_{{ key }}" value="1" class="rounded border-slate-300"{% if attribute(values, 'promo_' ~ key) %} checked{% endif %}>
+                            {{ translator.trans('product_promo_' ~ key) }}
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="ship-info">
+                <h2 id="ship-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('product_shipping') }}</h2>
+                <div class="p-5">
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('product_shipping_hint') }}</p>
+                    {% for field, spec in {weight_kg: ['product_weight', 'weight'], length_cm: ['product_length', 'dimension'], width_cm: ['product_width', 'dimension'], height_cm: ['product_height', 'dimension']} %}
+                    {{ _self.measure(field, translator.trans(spec[0]), spec[1], values[field], values[field ~ '_unit']|default(spec[1] == 'weight' ? units.weightUnit : units.dimensionUnit),
+                        e[field] is defined ? translator.trans(e[field]) : '') }}
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="customs-info">
+                <h2 id="customs-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('product_customs') }}</h2>
+                <div class="p-5">
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('product_customs_hint') }}</p>
+                    {{ f.input('hs_code', 'hs_code', translator.trans('product_hs_code'), values.hs_code, e.hs_code is defined ? translator.trans(e.hs_code) : '',
+                        {type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: 16}, translator.trans('product_hs_code_hint')) }}
+                    {{ f.select('origin_country', 'origin_country', translator.trans('product_origin_country'), values.origin_country, origin_options, e.origin_country is defined ? translator.trans(e.origin_country) : '') }}
+                    {{ f.input('customs_description', 'customs_description', translator.trans('product_customs_description'), values.customs_description, e.customs_description is defined ? translator.trans(e.customs_description) : '',
+                        {type: 'text', autocomplete: 'off', maxlength: 255}, translator.trans('product_customs_description_hint')) }}
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-center gap-3">
+        <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        <a href="/admin/products" class="rounded-md border border-slate-300 bg-white px-6 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-product-form]');
+    var d = form.dataset;
+    var name = form.elements.name, slug = form.elements.slug, brand = form.elements.brand_id, price = form.elements.price;
+
+    // ---- slug follows the name until it is edited by hand
+    var MAP = {'а':'a','б':'b','в':'v','г':'h','ґ':'g','д':'d','е':'e','є':'ye','ж':'zh','з':'z','и':'y','і':'i','ї':'yi','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ь':'','ю':'yu','я':'ya','ы':'y','э':'e','ё':'yo','ъ':'',"'":'','’':'','ʼ':'','ä':'ae','ö':'oe','ü':'ue','ß':'ss'};
+    function slugify(text) {
+        text = text.toLowerCase().trim().replace(/./gu, function (c) { return MAP.hasOwnProperty(c) ? MAP[c] : c; });
+        if (text.normalize) text = text.normalize('NFD').replace(/[̀-ͯ]/g, '');
+        return text.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 255);
+    }
+
+    function show(input, message) {
+        var box = document.getElementById(input.id + '-error');
+        if (!box) return;
+        box.textContent = message;
+        box.classList.toggle('hidden', !message);
+        input.setAttribute('aria-invalid', message ? 'true' : 'false');
+        input.classList.toggle('border-red-500', !!message);
+        input.classList.toggle('border-slate-300', !message);
+    }
+    function checkName() {
+        var value = name.value.replace(/\s+/g, ' ').trim();
+        if (value === '') return d.msgNameRequired;
+        return Array.from(value).length < 2 ? d.msgNameShort : '';
+    }
+    function checkSlug() {
+        var value = slug.value.trim().toLowerCase();
+        return value === '' || /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(value) ? '' : d.msgSlugInvalid;
+    }
+    function checkBrand() { return brand.value === '' ? d.msgBrandRequired : ''; }
+    function checkPrice() { return price && price.value.trim() === '' ? d.msgPriceRequired : ''; }
+
+    name.addEventListener('input', function () {
+        if (slug.dataset.auto === '1') { slug.value = slugify(name.value); show(slug, ''); }
+        if (name.getAttribute('aria-invalid') === 'true') show(name, checkName());
+    });
+    slug.addEventListener('input', function () { slug.dataset.auto = slug.value === '' ? '1' : '0'; });
+    brand.addEventListener('change', function () { show(brand, checkBrand()); });
+    if (price) price.addEventListener('input', function () { if (price.getAttribute('aria-invalid') === 'true') show(price, checkPrice()); });
+
+    // counters of the textareas
+    document.querySelectorAll('[data-counter-for]').forEach(function (counter) {
+        var field = document.getElementById(counter.dataset.counterFor);
+        var max = +counter.dataset.max, recommended = +counter.dataset.recommended;
+        function update() {
+            var length = Array.from(field.value).length;
+            counter.textContent = length + ' / ' + max + (recommended ? ' · ' + d.labelRecommended + ' ' + recommended : '');
+            counter.classList.toggle('text-amber-600', recommended > 0 && length > recommended);
+            counter.classList.toggle('text-slate-500', !(recommended > 0 && length > recommended));
+        }
+        field.addEventListener('input', update);
+        update();
+    });
+
+    form.addEventListener('submit', function (event) {
+        var checks = [[name, checkName()], [slug, checkSlug()], [brand, checkBrand()]];
+        if (price) checks.push([price, checkPrice()]);
+        var first = null;
+        checks.forEach(function (c) { show(c[0], c[1]); if (c[1] && !first) first = c[0]; });
+        if (first) { event.preventDefault(); first.focus(); }
+    });
+
+    // ---- attributes: rows are rendered by the server, the person switches them on and off
+    var optsRoot = document.querySelector('[data-opts]');
+    var staticApi = null;
+    function optionActive(id) {
+        var row = optsRoot ? optsRoot.querySelector('[data-opt-row="' + id + '"]') : null;
+        return !!row && !row.hidden;
+    }
+    var attrs = document.querySelector('[data-attrs]');
+    try { if (attrs && attrs.querySelector('[data-attr-add-button]')) {
+        var rows = Array.prototype.slice.call(attrs.querySelectorAll('[data-attr-row]'));
+        var addSelect = attrs.querySelector('[data-attr-add]');
+        var addButton = attrs.querySelector('[data-attr-add-button]');
+        var emptyNote = attrs.querySelector('[data-attr-empty]');
+        var categoryNote = attrs.querySelector('[data-attr-category-note]');
+        var categoryMap = {};
+        try { categoryMap = JSON.parse(attrs.dataset.categoryMap || '{}'); } catch (err) {}
+
+        function rowOn(row, on) {
+            row.hidden = !on;
+            row.querySelector('[data-attr-on]').value = on ? '1' : '0';
+            if (!on) {
+                row.querySelectorAll('[data-attr-control]').forEach(function (c) {
+                    if (c.type === 'checkbox') c.checked = false; else c.value = '';
+                });
+            }
+        }
+        function refresh() {
+            var hidden = rows.filter(function (r) { return r.hidden && !optionActive(r.dataset.attrRow); });
+            addSelect.innerHTML = '';
+            var groups = {};
+            hidden.forEach(function (row) {
+                var g = row.dataset.group || '';
+                var option = document.createElement('option');
+                option.value = row.dataset.attrRow;
+                option.textContent = row.dataset.name;
+                if (g) {
+                    if (!groups[g]) { groups[g] = document.createElement('optgroup'); groups[g].label = g; addSelect.appendChild(groups[g]); }
+                    groups[g].appendChild(option);
+                } else {
+                    addSelect.insertBefore(option, addSelect.querySelector('optgroup'));
+                }
+            });
+            addSelect.disabled = addButton.disabled = hidden.length === 0;
+            var attrNone = attrs.querySelector('[data-attr-none]'); if (attrNone) attrNone.classList.toggle('hidden', hidden.length !== 0);
+            emptyNote.classList.toggle('hidden', rows.some(function (r) { return !r.hidden; }));
+        }
+        addButton.addEventListener('click', function () {
+            var row = attrs.querySelector('[data-attr-row="' + addSelect.value + '"]');
+            if (!row) return;
+            rowOn(row, true);
+            refresh();
+            var control = row.querySelector('[data-attr-control]');
+            if (control) control.focus();
+        });
+        attrs.addEventListener('click', function (event) {
+            var button = event.target.closest('[data-attr-remove]');
+            if (!button) return;
+            rowOn(button.closest('[data-attr-row]'), false);
+            refresh();
+        });
+        // The attributes bound to the chosen category are offered right away (empty).
+        form.elements.category_id.addEventListener('change', function () {
+            var added = false;
+            (categoryMap[this.value] || []).forEach(function (id) {
+                var row = attrs.querySelector('[data-attr-row="' + id + '"]');
+                if (row && row.hidden) { rowOn(row, true); added = true; }
+            });
+            if (added) refresh();
+            categoryNote.classList.toggle('hidden', !added);
+        });
+        refresh();
+        staticApi = {
+            refresh: refresh,
+            off: function (id) {
+                var row = attrs.querySelector('[data-attr-row="' + id + '"]');
+                if (row && !row.hidden) rowOn(row, false);
+            },
+            isOn: function (id) {
+                var row = attrs.querySelector('[data-attr-row="' + id + '"]');
+                return !!row && !row.hidden;
+            }
+        };
+    } } catch (err) { if (window.console) console.error(err); }
+
+    // ---- options: values with a price adjustment (+ / -); every combination is one SKU with its own quantity
+    try { if (optsRoot && optsRoot.querySelector('[data-opt-list]')) {
+        var optRows = Array.prototype.slice.call(optsRoot.querySelectorAll('[data-opt-row]'));
+        var optAdd = optsRoot.querySelector('[data-opt-add]');
+        var optAddButton = optsRoot.querySelector('[data-opt-add-button]');
+        var optEmpty = optsRoot.querySelector('[data-opt-empty]');
+        var variantsBox = optsRoot.querySelector('[data-variants]');
+        var variantsBody = optsRoot.querySelector('[data-variants-body]');
+        var limitNote = optsRoot.querySelector('[data-variants-limit]');
+        var baseNote = document.querySelector('[data-base-note]');
+        var defaultBox = document.querySelector('[data-default-sku]');
+        var vd = variantsBox.dataset;
+        var MAX_VARIANTS = 200;
+        var rowState = {}, rowErrors = {};
+        try { rowState = JSON.parse(vd.rows || '{}'); } catch (err) {}
+        try { rowErrors = JSON.parse(vd.errors || '{}'); } catch (err) {}
+        if (Array.isArray(rowState)) rowState = {};
+        if (Array.isArray(rowErrors)) rowErrors = {};
+        var oldPrice = form.elements.old_price;
+
+        function cents(text) {
+            text = String(text).trim().replace(',', '.');
+            if (!/^\d{1,10}(\.\d{1,2})?$/.test(text)) return null;
+            var parts = text.split('.');
+            return parseInt(parts[0], 10) * 100 + parseInt((parts[1] || '').padEnd(2, '0'), 10);
+        }
+        function money(value) {
+            var sign = value < 0 ? '-' : '';
+            value = Math.abs(value);
+            return sign + Math.floor(value / 100) + '.' + String(value % 100).padStart(2, '0');
+        }
+        function optRowOn(row, on) {
+            row.hidden = !on;
+            row.querySelector('[data-opt-on]').value = on ? '1' : '0';
+            if (!on) {
+                row.querySelectorAll('[data-opt-check]').forEach(function (c) { c.checked = false; syncValue(c); });
+            }
+        }
+        function syncValue(check) {
+            var li = check.closest('li');
+            li.querySelectorAll('[data-opt-sign], [data-opt-amount]').forEach(function (c) { c.disabled = !check.checked; });
+        }
+        function refreshOptAdd() {
+            var hidden = optRows.filter(function (r) { return r.hidden && !(staticApi && staticApi.isOn(r.dataset.optRow)); });
+            optAdd.innerHTML = '';
+            var groups = {};
+            hidden.forEach(function (row) {
+                var g = row.dataset.group || '';
+                var option = document.createElement('option');
+                option.value = row.dataset.optRow;
+                option.textContent = row.dataset.name;
+                if (g) {
+                    if (!groups[g]) { groups[g] = document.createElement('optgroup'); groups[g].label = g; optAdd.appendChild(groups[g]); }
+                    groups[g].appendChild(option);
+                } else {
+                    optAdd.insertBefore(option, optAdd.querySelector('optgroup'));
+                }
+            });
+            optAdd.disabled = optAddButton.disabled = hidden.length === 0;
+            var optNone = optsRoot.querySelector('[data-opt-none]'); if (optNone) optNone.classList.toggle('hidden', hidden.length !== 0);
+            optEmpty.classList.toggle('hidden', optRows.some(function (r) { return !r.hidden; }));
+        }
+
+        // The selected values of the option attributes: [{id, name, values: [{id, label, delta}]}] by attribute id.
+        function selection() {
+            return optRows.filter(function (r) { return !r.hidden; })
+                .sort(function (a, b) { return (+a.dataset.optRow) - (+b.dataset.optRow); })
+                .map(function (row) {
+                    var values = [];
+                    row.querySelectorAll('[data-opt-check]').forEach(function (check) {
+                        if (!check.checked) return;
+                        var li = check.closest('li');
+                        var amount = cents(li.querySelector('[data-opt-amount]').value || '0');
+                        var delta = amount === null ? 0 : (li.querySelector('[data-opt-sign]').value === '-' ? -amount : amount);
+                        values.push({id: check.dataset.value, label: check.dataset.label, delta: delta});
+                    });
+                    return {id: row.dataset.optRow, values: values};
+                });
+        }
+
+        function readRows() {
+            variantsBody.querySelectorAll('tr[data-key]').forEach(function (tr) {
+                rowState[tr.dataset.key] = {
+                    sku: tr.querySelector('[data-v-sku]').value,
+                    stock: tr.querySelector('[data-v-stock]').value,
+                    active: tr.querySelector('[data-v-active]').checked
+                };
+            });
+        }
+
+        function combos() {
+            var attrsSel = selection().filter(function (a) { return a.values.length > 0; });
+            if (!attrsSel.length) return [];
+            var list = [{pairs: [], labels: [], delta: 0}];
+            attrsSel.forEach(function (a) {
+                var next = [];
+                list.forEach(function (c) {
+                    a.values.forEach(function (v) {
+                        next.push({pairs: c.pairs.concat(a.id + ':' + v.id), labels: c.labels.concat(v.label), delta: c.delta + v.delta});
+                    });
+                });
+                list = next;
+                if (list.length > 5000) list.length = 5000;
+            });
+            return list.map(function (c) { return {key: c.pairs.join('|'), label: c.labels.join(' / '), delta: c.delta}; });
+        }
+
+        function renderVariants() {
+            readRows();
+            var any = optRows.some(function (r) { return !r.hidden; });
+            defaultBox.classList.toggle('hidden', any);
+            baseNote.classList.toggle('hidden', !any);
+            var list = any ? combos() : [];
+            variantsBox.classList.toggle('hidden', list.length === 0);
+            limitNote.classList.toggle('hidden', list.length <= MAX_VARIANTS);
+            variantsBody.innerHTML = '';
+            var base = cents(form.elements.price.value);
+            var old = oldPrice.value.trim() === '' ? null : cents(oldPrice.value);
+
+            list.slice(0, MAX_VARIANTS).forEach(function (combo) {
+                var st = rowState[combo.key] || {sku: '', stock: '0', active: true};
+                var er = rowErrors[combo.key] || {};
+                var tr = document.createElement('tr');
+                tr.dataset.key = combo.key;
+                tr.className = 'border-b border-slate-100 last:border-0';
+
+                function cell(className) { var td = document.createElement('td'); td.className = 'px-3 py-2 ' + (className || ''); tr.appendChild(td); return td; }
+                function input(name, value, className, label, mode) {
+                    var el = document.createElement('input');
+                    el.type = 'text'; el.name = 'var[' + combo.key + '][' + name + ']'; el.value = value;
+                    el.className = 'w-full rounded-md border px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ' + className;
+                    el.setAttribute('aria-label', label + ': ' + combo.label);
+                    el.autocomplete = 'off';
+                    if (mode) el.inputMode = mode;
+                    return el;
+                }
+
+                cell('text-slate-800 break-words').textContent = combo.label;
+
+                var skuCell = cell('min-w-[10rem]');
+                var sku = input('sku', st.sku, er.sku ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500', vd.labelSku || 'SKU');
+                sku.dataset.vSku = '1'; sku.maxLength = 64; sku.placeholder = vd.placeholderSku || '';
+                skuCell.appendChild(sku);
+                if (er.sku) { var p1 = document.createElement('p'); p1.className = 'mt-1 text-xs text-red-600'; p1.setAttribute('role', 'alert'); p1.textContent = er.sku; skuCell.appendChild(p1); }
+
+                var priceCell = cell('text-right whitespace-nowrap');
+                var oldCell = cell('text-right whitespace-nowrap text-slate-400');
+                if (base === null) { priceCell.textContent = '—'; oldCell.textContent = '—'; }
+                else {
+                    var total = base + combo.delta;
+                    priceCell.textContent = money(total);
+                    if (total < 0) priceCell.className += ' text-red-600 font-semibold';
+                    oldCell.textContent = old !== null && old > base ? money(old + combo.delta) : '—';
+                    if (old !== null && old > base) oldCell.className += ' line-through';
+                }
+
+                var stockCell = cell('w-32');
+                var stock = input('stock', st.stock, er.stock ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500', vd.labelStock || '', 'numeric');
+                stock.dataset.vStock = '1'; stock.maxLength = 9;
+                stockCell.appendChild(stock);
+                if (er.stock) { var p2 = document.createElement('p'); p2.className = 'mt-1 text-xs text-red-600'; p2.setAttribute('role', 'alert'); p2.textContent = er.stock; stockCell.appendChild(p2); }
+
+                var activeCell = cell('text-center');
+                var active = document.createElement('input');
+                active.type = 'checkbox'; active.name = 'var[' + combo.key + '][active]'; active.value = '1'; active.checked = st.active !== false;
+                active.className = 'rounded border-slate-300'; active.dataset.vActive = '1';
+                active.setAttribute('aria-label', (vd.labelActive || '') + ': ' + combo.label);
+                activeCell.appendChild(active);
+
+                variantsBody.appendChild(tr);
+            });
+        }
+
+        optAddButton.addEventListener('click', function () {
+            var row = optsRoot.querySelector('[data-opt-row="' + optAdd.value + '"]');
+            if (!row) return;
+            if (staticApi) { staticApi.off(row.dataset.optRow); staticApi.refresh(); }
+            optRowOn(row, true);
+            refreshOptAdd();
+            renderVariants();
+        });
+        optsRoot.addEventListener('click', function (event) {
+            var button = event.target.closest('[data-opt-remove]');
+            if (!button) return;
+            optRowOn(button.closest('[data-opt-row]'), false);
+            refreshOptAdd();
+            if (staticApi) staticApi.refresh();
+            renderVariants();
+        });
+        optsRoot.addEventListener('change', function (event) {
+            if (event.target.matches('[data-opt-check]')) syncValue(event.target);
+            if (event.target.closest('[data-opt-row]')) renderVariants();
+        });
+        optsRoot.addEventListener('input', function (event) {
+            if (event.target.matches('[data-opt-amount]')) renderVariants();
+        });
+        form.elements.price.addEventListener('input', renderVariants);
+        oldPrice.addEventListener('input', renderVariants);
+
+        optsRoot.querySelectorAll('[data-opt-check]').forEach(syncValue);
+        refreshOptAdd();
+        if (staticApi) staticApi.refresh();
+        renderVariants();
+    } } catch (err) { if (window.console) console.error(err); }
+
+    // ---- photos: several picks add up, thumbnails, delete, main photo
+    var root = document.querySelector('[data-gallery]');
+    var input = root.querySelector('[data-gallery-input]');
+    var grid = root.querySelector('[data-gallery-grid]');
+    var mainField = root.querySelector('[data-gallery-main]');
+    var deletedBox = root.querySelector('[data-gallery-deleted]');
+    var addBtn = root.querySelector('[data-gallery-add]');
+    var counter = root.querySelector('[data-gallery-counter]');
+    var errorBox = root.querySelector('[data-gallery-error]');
+    var g = root.dataset, MAX = +g.max, MAX_BYTES = +g.maxBytes;
+    var TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+    var canTransfer = typeof DataTransfer !== 'undefined';
+    var items = [];
+    try { items = JSON.parse(g.existing || '[]').map(function (p) { return {kind: 'e', id: p.id, url: p.url, main: !!p.main}; }); } catch (err) {}
+
+    function say(message) { errorBox.textContent = message || ''; errorBox.classList.toggle('hidden', !message); }
+
+    function syncFiles() {
+        if (!canTransfer) return;
+        var transfer = new DataTransfer();
+        items.forEach(function (i) { if (i.kind === 'n') transfer.items.add(i.file); });
+        input.files = transfer.files;
+    }
+
+    function render() {
+        if (items.length && !items.some(function (i) { return i.main; })) items[0].main = true;
+        grid.innerHTML = '';
+        var newIndex = 0;
+        mainField.value = '';
+
+        items.forEach(function (item) {
+            var index = item.kind === 'n' ? newIndex++ : -1;
+            if (item.main) mainField.value = item.kind === 'e' ? 'e:' + item.id : 'n:' + index;
+
+            var li = document.createElement('li');
+            li.className = 'rounded-md border p-2 ' + (item.main ? 'border-blue-500 ring-1 ring-blue-500' : 'border-slate-200');
+            var frame = document.createElement('div');
+            frame.className = 'relative aspect-square rounded bg-slate-100 overflow-hidden';
+            var img = document.createElement('img');
+            img.src = item.url; img.alt = ''; img.className = 'w-full h-full object-cover';
+            frame.appendChild(img);
+            if (item.main) {
+                var badge = document.createElement('span');
+                badge.className = 'absolute left-1 top-1 rounded bg-blue-600 px-2 py-0.5 text-xs font-medium text-white';
+                badge.textContent = g.labelMain;
+                frame.appendChild(badge);
+            }
+            li.appendChild(frame);
+
+            var actions = document.createElement('div');
+            actions.className = 'mt-2 flex flex-col gap-1';
+            if (!item.main) {
+                var make = document.createElement('button');
+                make.type = 'button';
+                make.className = 'w-full rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100';
+                make.textContent = g.labelMakeMain;
+                make.addEventListener('click', function () { items.forEach(function (i) { i.main = i === item; }); say(''); render(); });
+                actions.appendChild(make);
+            }
+            var del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'w-full rounded border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50';
+            del.textContent = g.labelDelete;
+            del.addEventListener('click', function () { removeItem(item); });
+            actions.appendChild(del);
+            li.appendChild(actions);
+            grid.appendChild(li);
+        });
+
+        counter.textContent = items.length + ' / ' + MAX;
+        addBtn.disabled = items.length >= MAX;
+    }
+
+    function removeItem(item) {
+        var wasMain = item.main;
+        items = items.filter(function (i) { return i !== item; });
+        if (item.kind === 'e') {
+            var hidden = document.createElement('input');
+            hidden.type = 'hidden'; hidden.name = 'delete_images[]'; hidden.value = item.id;
+            deletedBox.appendChild(hidden);
+        } else {
+            URL.revokeObjectURL(item.url);
+        }
+        if (wasMain && items.length) items[0].main = true;
+        say('');
+        syncFiles();
+        render();
+    }
+
+    addBtn.addEventListener('click', function () { input.click(); });
+
+    input.addEventListener('change', function () {
+        var picked = Array.prototype.slice.call(input.files);
+        var message = '';
+
+        picked.forEach(function (file) {
+            if (TYPES.indexOf(file.type) === -1) { message = message || g.msgType; return; }
+            if (file.size > MAX_BYTES) { message = message || g.msgSize; return; }
+            if (items.length >= MAX) { message = message || g.msgLimit; return; }
+            items.push({kind: 'n', file: file, url: URL.createObjectURL(file), main: false});
+        });
+
+        say(message);
+        syncFiles();   // the input now holds ALL accepted new files, not only the last pick
+        render();
+    });
+
+    render();
+})();
+</script>
+
+<style nonce="{{ csp_nonce() }}">
+.editor-tool { display:inline-flex; align-items:center; justify-content:center; min-height:2.25rem; min-width:2.25rem; gap:.35rem; border:1px solid #cbd5e1; border-radius:.375rem; background:#fff; padding:.35rem .6rem; color:#334155; font-size:.875rem; }
+.editor-tool:hover { background:#f1f5f9; }
+.product-editor h2 { margin:1.1rem 0 .5rem; font-size:1.35rem; font-weight:700; line-height:1.3; }
+.product-editor p { margin:.6rem 0; }
+.product-editor ul { margin:.6rem 0; list-style:disc; padding-left:1.5rem; }
+.product-editor ol { margin:.6rem 0; list-style:decimal; padding-left:1.5rem; }
+.product-editor a { color:#1d4ed8; text-decoration:underline; }
+</style>
+<script nonce="{{ csp_nonce() }}">
+// Description editor: formatting only (no pictures). The server sanitizes the HTML again on save.
+(function () {
+    var editor = document.getElementById('product-description-editor');
+    var source = document.getElementById('description');
+    if (!editor || !source) return;
+    var form = editor.closest('form');
+    function sync() { source.value = editor.innerHTML; }
+    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
+    form.querySelectorAll('.editor-tool[data-command]').forEach(function (button) {
+        button.addEventListener('mousedown', function (event) { event.preventDefault(); });
+        button.addEventListener('click', function () {
+            editor.focus();
+            document.execCommand(button.dataset.command, false, button.dataset.value || null);
+            sync();
+        });
+    });
+    var link = form.querySelector('[data-editor-link]');
+    link.addEventListener('mousedown', function (event) { event.preventDefault(); });
+    link.addEventListener('click', function () {
+        editor.focus();
+        var url = window.prompt(editor.dataset.linkPrompt);
+        if (url && /^(https?:\/\/|mailto:|tel:|\/)/i.test(url.trim())) { document.execCommand('createLink', false, url.trim()); sync(); }
+    });
+    // Pasted text arrives as plain text: no styles or hidden markup from Word or web pages.
+    editor.addEventListener('paste', function (event) {
+        event.preventDefault();
+        var text = (event.clipboardData || window.clipboardData).getData('text/plain');
+        document.execCommand('insertText', false, text);
+        sync();
+    });
+    editor.addEventListener('input', sync);
+    form.addEventListener('submit', sync, true);
+    sync();
+})();
+</script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    // Switching the unit next to a size converts the number in the field (0.194 kg -> 194 g); the server converts to kg / cm on save.
+    var tables = {{ {weight: units.table('weight'), dimension: units.table('dimension')}|json_encode|raw }};
+    document.querySelectorAll('[data-measure]').forEach(function (box) {
+        var input = box.querySelector('[data-measure-value]');
+        var select = box.querySelector('[data-measure-unit]');
+        var table = tables[box.dataset.kind];
+        select.addEventListener('change', function () {
+            var from = select.dataset.current, to = select.value;
+            var text = input.value.trim().replace(',', '.');
+            select.dataset.current = to;
+            if (text === '' || !/^\d+(\.\d+)?$/.test(text) || !table[from] || !table[to]) { return; }
+            var number = parseFloat(text) * table[from][0] / table[to][0];
+            var decimals = table[to][1];
+            // the precision of the new unit; when that would lose the value (0.5 g -> 0.001 kg) up to four decimals are kept
+            var rounded = parseFloat(number.toFixed(decimals));
+            if (rounded === 0 || Math.abs(rounded - number) / number > 0.01) { rounded = parseFloat(number.toFixed(4)); }
+            input.value = String(rounded);
+        });
+    });
+}());
+</script>
+{% endblock %}

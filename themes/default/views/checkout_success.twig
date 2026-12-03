@@ -1,0 +1,15 @@
+{% extends 'layout.twig' %}
+
+{% block title %}{{ translator.trans('checkout_success_title') }} - {{ parent() }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl rounded-lg bg-white p-8 text-center shadow-md" role="status">
+    <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700" aria-hidden="true">
+        <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+    </div>
+    <h1 class="mb-3 text-2xl font-bold text-gray-900">{{ translator.trans('checkout_success_title') }}</h1>
+    <p class="mb-1 text-sm text-gray-500">{{ translator.trans('checkout_success_number', {order: order_number}) }}</p>
+    <p class="my-4 whitespace-pre-line text-gray-700">{{ message }}</p>
+    <a href="/" class="mt-2 inline-block rounded-md bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700">{{ translator.trans('continue_shopping') }}</a>
+</div>
+{% endblock %}

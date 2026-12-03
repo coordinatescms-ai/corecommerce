@@ -1,0 +1,22 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ key }}.sql{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="break-all font-mono text-xl sm:text-2xl font-bold text-slate-900">{{ key }}.sql</h1>
+    <a href="/admin/migrations" class="text-sm text-slate-600 hover:text-slate-900">&larr; {{ translator.trans('migr_back') }}</a>
+</div>
+<section class="mb-6 bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="mg-sql">
+    <h2 id="mg-sql" class="px-5 py-3 border-b border-slate-200 text-base font-semibold text-slate-900">{{ translator.trans('migr_sql') }}</h2>
+    <pre class="max-h-[32rem] overflow-auto p-4 text-xs leading-relaxed text-slate-800"><code>{{ sources.sql }}</code></pre>
+</section>
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="mg-rb">
+    <h2 id="mg-rb" class="px-5 py-3 border-b border-slate-200 text-base font-semibold text-slate-900">{{ translator.trans('migr_rollback_sql') }}</h2>
+    {% if sources.rollback is not null %}
+    <pre class="max-h-[32rem] overflow-auto p-4 text-xs leading-relaxed text-slate-800"><code>{{ sources.rollback }}</code></pre>
+    {% else %}
+    <p class="px-5 py-6 text-sm text-slate-500">{{ translator.trans('migr_no_rollback') }}</p>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends 'layout.twig' %}
+
+{% block content %}
+<nav class="mb-4 text-sm text-gray-600" aria-label="{{ translator.trans('breadcrumbs') }}">
+    <a href="/" class="hover:text-blue-600">{{ translator.trans('home') }}</a>
+    <span class="mx-1">/</span>
+    <span class="text-gray-900">{{ translator.trans('search') }}</span>
+</nav>
+
+<h1 class="mb-2 text-3xl font-bold text-gray-900 break-words">{{ q is not empty ? translator.trans('search_title', {q: q}) : translator.trans('search_title_empty') }}</h1>
+
+{% if theme_settings.show_header_search is defined and not theme_settings.show_header_search %}
+<div class="mb-6 max-w-2xl">
+    {% include '_search_form.twig' with {id: 'page-search', q: q, class: 'site-search-page'} only %}
+</div>
+{% endif %}
+
+{% if q is empty %}
+<p class="rounded-lg border border-gray-200 bg-white p-6 text-gray-600">{{ translator.trans('search_hint') }}</p>
+{% elseif too_short %}
+<p class="rounded-lg border border-gray-200 bg-white p-6 text-gray-600">{{ translator.trans('search_too_short', {min: 2}) }}</p>
+{% elseif total == 0 %}
+<div class="rounded-lg border border-gray-200 bg-white p-6 text-center">
+    <p class="text-lg font-semibold text-gray-900">{{ translator.trans('search_nothing', {q: q}) }}</p>
+    <p class="mt-2 text-sm text-gray-600">{{ translator.trans('search_nothing_hint') }}</p>
+    <a href="/categories" class="mt-4 inline-block rounded-md bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">{{ translator.trans('search_browse_catalog') }}</a>
+</div>
+{% else %}
+<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <p class="text-sm text-gray-600" role="status">{{ translator.trans('search_found', {count: total}) }}</p>
+    <nav class="flex flex-wrap items-center gap-1.5 text-sm" aria-label="{{ translator.trans('search_sort') }}">
+        <span class="mr-1 text-gray-500">{{ translator.trans('search_sort') }}:</span>
+        {% for item in sorts %}
+        <a href="{{ item.url }}" {% if item.active %}aria-current="true"{% endif %} class="rounded-full border px-3 py-1 {{ item.active ? 'border-blue-600 bg-blue-50 font-semibold text-blue-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50' }}">{{ translator.trans('search_sort_' ~ item.value) }}</a>
+        {% endfor %}
+    </nav>
+</div>
+
+{% if category_facets|length > 1 or category_id %}
+<nav class="mb-6 flex flex-wrap items-center gap-1.5 text-sm" aria-label="{{ translator.trans('categories') }}">
+    <a href="{{ all_categories_url }}" class="rounded-full border px-3 py-1 {{ category_id ? 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50' : 'border-blue-600 bg-blue-50 font-semibold text-blue-700' }}">{{ translator.trans('search_all_categories') }}</a>
+    {% for facet in category_facets %}
+    <a href="{{ facet.url }}" {% if facet.active %}aria-current="true"{% endif %} class="rounded-full border px-3 py-1 {{ facet.active ? 'border-blue-600 bg-blue-50 font-semibold text-blue-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50' }}">{{ facet.name }} <span class="text-gray-500">{{ facet.count }}</span></a>
+    {% endfor %}
+</nav>
+{% endif %}
+
+<div class="grid grid-cols-1 gap-6 sm:grid-cols-2 {{ catalog_columns == 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3' }}">
+    {% include '_product_grid_items.twig' %}
+</div>
+
+{% if pagination.pages > 1 %}
+<nav class="mt-8 flex flex-wrap items-center justify-center gap-2 text-sm" aria-label="{{ translator.trans('pagination') }}">
+    {% if pagination.prev %}<a href="{{ pagination.prev }}" rel="prev" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50">{{ translator.trans('previous') }}</a>{% endif %}
+    {% set last = 0 %}
+    {% for link in pagination.links %}
+    {% if link.page - last > 1 %}<span class="px-1 text-gray-400" aria-hidden="true">&hellip;</span>{% endif %}
+    {% if link.current %}
+    <span class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white" aria-current="page">{{ link.page }}</span>
+    {% else %}
+    <a href="{{ link.url }}" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50">{{ link.page }}</a>
+    {% endif %}
+    {% set last = link.page %}
+    {% endfor %}
+    {% if pagination.next %}<a href="{{ pagination.next }}" rel="next" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-50">{{ translator.trans('next') }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}

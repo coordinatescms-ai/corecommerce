@@ -1,0 +1,21 @@
+{# Sidebar category tree (recursive). nodes: CategoryCatalog::sidebar(), level: nesting depth (0 = top). #}
+<ul class="{% if level > 0 %}ml-3 pl-2 border-l border-gray-200 {% endif %}space-y-0.5">
+    {% for node in nodes %}
+    {% set link_class = node.active ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-gray-700 hover:bg-gray-50 hover:text-blue-600' %}
+    <li>
+        {% if node.children is not empty %}
+        <details class="group"{% if node.open %} open{% endif %}>
+            <summary class="flex items-center rounded-md cursor-pointer list-none [&::-webkit-details-marker]:hidden {{ link_class }}">
+                <a href="{{ node.url }}" class="flex-1 min-w-0 px-3 py-2 text-sm break-words"{% if node.active %} aria-current="page"{% endif %}>{{ node.category.name }}</a>
+                <span class="shrink-0 px-3 py-2 text-gray-400" aria-hidden="true">
+                    <svg class="w-4 h-4 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                </span>
+            </summary>
+            {% include '_category_tree.twig' with {nodes: node.children, level: level + 1} only %}
+        </details>
+        {% else %}
+        <a href="{{ node.url }}" class="block rounded-md px-3 py-2 text-sm break-words {{ link_class }}"{% if node.active %} aria-current="page"{% endif %}>{{ node.category.name }}</a>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>

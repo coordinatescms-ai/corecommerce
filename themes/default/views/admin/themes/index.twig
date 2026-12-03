@@ -1,0 +1,76 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans('admin_menu_themes') }}{% endblock %}
+
+{% block content %}
+{% set btn_primary = 'inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+{% set btn_secondary = 'inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+
+<div class="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_themes') }}</h1>
+    <p class="text-sm text-slate-500">{{ translator.trans('themes_page_hint') }}</p>
+</div>
+
+<div class="max-w-6xl space-y-6">
+    <section class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="theme-upload-title">
+        <h2 id="theme-upload-title" class="flex items-center gap-3 border-b border-slate-200 px-5 py-4 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('upload', 'h-5 w-5') }}</span>{{ translator.trans('themes_upload') }}
+        </h2>
+        <div class="p-5">
+            {% if not zip_available %}
+            <p class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800" role="alert">{{ translator.trans('error_theme_zip_unavailable') }}</p>
+            {% else %}
+            <form method="POST" action="/admin/themes/upload" enctype="multipart/form-data" class="flex flex-col gap-3 sm:flex-row sm:items-start" novalidate>
+                {{ csrf.field()|raw }}
+                <div class="min-w-0 flex-1">
+                    <label for="theme-file" class="sr-only">{{ translator.trans('themes_upload') }}</label>
+                    <input id="theme-file" name="theme" type="file" accept=".zip,application/zip" required aria-describedby="theme-file-hint theme-file-error"
+                           class="block w-full rounded-md border border-slate-300 bg-white text-sm text-slate-600 file:mr-4 file:border-0 file:bg-slate-100 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200">
+                    <p id="theme-file-hint" class="mt-1 text-xs text-slate-500">{{ translator.trans('themes_upload_hint', {size: max_mb}) }}</p>
+                    <p id="theme-file-error" class="mt-1 text-sm text-red-600{% if not upload_error %} hidden{% endif %}" role="alert">{% if upload_error %}{{ translator.trans(upload_error.key, upload_error.params) }}{% endif %}</p>
+                </div>
+                <button type="submit" class="{{ btn_primary }}">{{ icons.icon('upload', 'h-4 w-4') }}{{ translator.trans('themes_upload_button') }}</button>
+            </form>
+            <p class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{{ translator.trans('themes_upload_warning') }}</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <section aria-labelledby="theme-list-title">
+        <div class="mb-3 flex items-center justify-between gap-3">
+            <h2 id="theme-list-title" class="text-xl font-semibold text-slate-900">{{ translator.trans('themes_available') }}</h2>
+            <span class="text-sm text-slate-500">{{ themes|length }} {{ translator.trans('themes_count') }}</span>
+        </div>
+        {% if themes is empty %}
+        <p class="rounded-lg border border-slate-200 bg-white px-5 py-10 text-center text-slate-500">{{ translator.trans('themes_empty') }}</p>
+        {% else %}
+        <ul class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {% for theme in themes %}
+            <li class="flex flex-col rounded-lg border bg-white p-5 shadow-sm {{ theme.active ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200' }}">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="truncate text-lg font-semibold text-slate-900">{{ theme.name }}</h3>
+                        <p class="text-xs text-slate-500">{{ translator.trans('themes_version') }} {{ theme.version }} · {{ theme.author }}</p>
+                    </div>
+                    {% if theme.active %}<span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-800">{{ icons.icon('check', 'h-3.5 w-3.5') }}{{ translator.trans('themes_active') }}</span>{% endif %}
+                </div>
+                <p class="mt-3 min-h-10 text-sm text-slate-600">{{ theme.description ?: translator.trans('themes_no_description') }}</p>
+                {% if theme.parent %}<p class="mt-2 text-xs text-slate-500">{{ translator.trans('themes_parent') }}: {{ theme.parent_name|default(theme.parent) }}</p>{% endif %}
+                <div class="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                    {% if not theme.active %}
+                    <form method="POST" action="/admin/themes/{{ theme.slug }}/activate">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_primary }}" title="{{ translator.trans('themes_activate') }}" aria-label="{{ translator.trans('themes_activate') }}">{{ icons.icon('check', 'h-4 w-4') }}{{ translator.trans('themes_activate') }}</button></form>
+                    {% endif %}
+                    <form method="POST" action="/admin/themes/{{ theme.slug }}/preview">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_secondary }}" title="{{ translator.trans('themes_preview') }}" aria-label="{{ translator.trans('themes_preview') }}">{{ icons.icon('eye', 'h-4 w-4') }}{{ translator.trans('themes_preview') }}</button></form>
+                    <a href="/admin/themes/{{ theme.slug }}/edit" class="{{ btn_secondary }}" title="{{ translator.trans('edit') }}" aria-label="{{ translator.trans('edit') }}">{{ icons.icon('edit', 'h-4 w-4') }}{{ translator.trans('edit') }}</a>
+                    {% if not theme.protected and not theme.active and not theme.has_children %}
+                    <form method="POST" action="/admin/themes/{{ theme.slug }}/delete" data-confirm="{{ translator.trans('confirm_delete_theme', {name: theme.name}) }}">{{ csrf.field()|raw }}<button type="submit" class="inline-flex items-center gap-2 rounded-md border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50" title="{{ translator.trans('delete') }}" aria-label="{{ translator.trans('delete') }}">{{ icons.icon('trash', 'h-4 w-4') }}{{ translator.trans('delete') }}</button></form>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

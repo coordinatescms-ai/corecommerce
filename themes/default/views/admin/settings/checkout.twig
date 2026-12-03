@@ -1,0 +1,225 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+{% import '_price.twig' as m %}
+
+{% macro err(e, field) %}{% if e[field] is defined %}{{ translator.trans(e[field]) }}{% endif %}{% endmacro %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% import _self as x %}
+{% set btn_primary = 'inline-flex items-center rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+{% set btn_secondary = 'inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+<div class="space-y-6 max-w-5xl">
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="checkout-rules">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200">
+            <h2 id="checkout-rules" class="flex items-center gap-3 text-lg font-semibold text-slate-900">
+                <span class="text-slate-500">{{ icons.icon('settings', 'w-5 h-5') }}</span>{{ translator.trans('checkout_rules') }}
+            </h2>
+            <a href="/admin/settings/checkout/rules/create" class="{{ btn_primary }} gap-2">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('checkout_add_rule') }}</a>
+        </div>
+        <p class="px-5 pt-4 text-sm text-slate-600">{{ translator.trans('checkout_rules_hint') }}</p>
+        {% if rules is empty %}
+        <p class="px-5 py-10 text-center text-slate-500">{{ translator.trans('checkout_no_rules') }}</p>
+        {% else %}
+        <ul class="mt-4 divide-y divide-slate-100 border-t border-slate-100">
+            {% for rule in rules %}
+            <li class="flex flex-col lg:flex-row lg:items-start gap-3 p-4 sm:px-5">
+                <span class="w-12 shrink-0 text-sm text-slate-400" title="{{ translator.trans('checkout_rule_priority') }}">#{{ rule.priority }}</span>
+                <div class="min-w-0 flex-1 space-y-1">
+                    <p class="font-medium text-slate-900">{{ rule.name }}
+                        {% if rule.broken %}<span class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-normal text-red-800">{{ translator.trans('checkout_rule_broken') }}</span>{% endif %}
+                        {% if rule.stop %}<span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">{{ translator.trans('checkout_rule_stop_badge') }}</span>{% endif %}
+                    </p>
+                    <p class="text-sm text-slate-600">
+                        <span class="font-medium text-slate-700">{{ translator.trans('checkout_if') }}</span>
+                        {% if rule.conditions_text is empty %}{{ translator.trans('checkout_always') }}{% else %}{{ rule.conditions_text|join(translator.trans(rule.match == 'any' ? 'checkout_join_any' : 'checkout_join_all')) }}{% endif %}
+                    </p>
+                    <p class="text-sm text-slate-600">
+                        <span class="font-medium text-slate-700">{{ translator.trans('checkout_then') }}</span> {{ rule.actions_text|join('; ') }}
+                    </p>
+                </div>
+                <span class="inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-medium {{ rule.is_enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600' }}">{{ translator.trans(rule.is_enabled ? 'delivery_status_on' : 'delivery_status_off') }}</span>
+                <div class="flex gap-2">
+                    <a href="/admin/settings/checkout/rules/{{ rule.id }}/edit" class="{{ btn_secondary }}">{{ translator.trans('edit') }}</a>
+                    <form method="POST" action="/admin/settings/checkout/rules/{{ rule.id }}/delete" data-confirm="{{ translator.trans('confirm_delete_checkout_rule', {name: rule.name}) }}">
+                        {{ csrf.field()|raw }}
+                        <button type="submit" class="rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                    </form>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
+
+    <section id="taxes" class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="checkout-taxes">
+        <h2 id="checkout-taxes" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('settings', 'w-5 h-5') }}</span>{{ translator.trans('tax_title') }}
+        </h2>
+        <form method="POST" action="/admin/settings/checkout/tax" class="p-5 space-y-4" novalidate>
+            {{ csrf.field()|raw }}
+            <p class="text-sm text-slate-600">{{ translator.trans('tax_hint') }}</p>
+            <div>
+                <label class="flex items-center gap-2 text-sm font-medium text-slate-700">
+                    <input type="checkbox" name="enabled" value="1" class="rounded border-slate-300"{% if tax.enabled %} checked{% endif %}>
+                    {{ translator.trans('tax_enabled') }}
+                </label>
+                <p class="mt-1 ml-6 text-xs text-slate-500">{{ translator.trans('tax_enabled_hint') }}</p>
+            </div>
+            <fieldset class="space-y-2" data-tax-mode>
+                <legend class="text-sm font-medium text-slate-700 mb-1">{{ translator.trans('tax_prices_include') }}</legend>
+                {% for mode, key in {'1': 'inclusive', '0': 'exclusive'} %}
+                <label class="flex items-start gap-2 text-sm text-slate-700">
+                    <input type="radio" name="prices_include" value="{{ mode }}" class="mt-1"{% if (tax.prices_include ? '1' : '0') == mode %} checked{% endif %}>
+                    <span>{{ translator.trans('tax_mode_' ~ key) }}<span class="block text-xs text-slate-500">{{ translator.trans('tax_mode_' ~ key ~ '_hint') }}</span></span>
+                </label>
+                {% endfor %}
+            </fieldset>
+            <div class="max-w-sm">
+                {{ f.select('tax_provider', 'provider', translator.trans('tax_provider'), tax.provider, tax_providers, '', translator.trans('tax_provider_hint')) }}
+            </div>
+            <button type="submit" class="{{ btn_secondary }}">{{ translator.trans('save') }}</button>
+        </form>
+
+        {# The settings of a tax-service plugin (Stripe Tax...) appear here; without such a plugin the place is empty. #}
+        {{ slot('checkout_tax_provider') }}
+
+        <div class="border-t border-slate-200">
+            <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('tax_classes_and_rates') }}</h3>
+                <a href="/admin/settings/checkout/tax/classes/create" class="{{ btn_secondary }} gap-2">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('tax_add_class') }}</a>
+            </div>
+            <p class="px-5 pb-3 text-sm text-slate-600">{{ translator.trans('tax_classes_hint') }}</p>
+            <ul class="divide-y divide-slate-200 border-t border-slate-200">
+                {% for class in tax_classes %}
+                <li class="p-4 sm:px-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <p class="min-w-0 flex-1 text-base font-semibold text-slate-900">{{ class.name }}
+                            {% if class.is_default %}<span class="ml-1 rounded bg-blue-100 px-1.5 py-0.5 text-xs font-normal text-blue-800">{{ translator.trans('tax_class_default_badge') }}</span>{% endif %}
+                        </p>
+                        <div class="flex flex-wrap gap-2">
+                            <a href="/admin/settings/checkout/tax/rates/create?class={{ class.id }}" class="{{ btn_primary }} gap-2">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('tax_add_rate') }}</a>
+                            <a href="/admin/settings/checkout/tax/classes/{{ class.id }}/edit" class="{{ btn_secondary }}">{{ translator.trans('tax_class_rename') }}</a>
+                            {% if not class.is_default %}
+                            <form method="POST" action="/admin/settings/checkout/tax/classes/{{ class.id }}/delete" data-confirm="{{ translator.trans('confirm_delete_tax_class', {name: class.name}) }}">
+                                {{ csrf.field()|raw }}
+                                <button type="submit" class="rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if class.zone_rates is empty %}
+                    <p class="mt-3 rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">{{ translator.trans('tax_class_no_rates') }}</p>
+                    {% else %}
+                    <ul class="mt-3 divide-y divide-slate-100 rounded-md border border-slate-200">
+                        {% for rate in class.zone_rates %}
+                        <li class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-3 py-2.5">
+                            <p class="min-w-0 flex-1 text-sm text-slate-700">
+                                <span class="font-semibold text-slate-900">{{ rate.percent }}%</span> {{ rate.name }}
+                                <span class="block text-xs text-slate-500">{{ rate.country_label }}{% if rate.region_label %} · {{ rate.region_label }}{% endif %}</span>
+                            </p>
+                            <span class="inline-flex w-fit items-center rounded-full px-2.5 py-0.5 text-xs font-medium {{ rate.is_enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600' }}">{{ translator.trans(rate.is_enabled ? 'delivery_status_on' : 'delivery_status_off') }}</span>
+                            <div class="flex gap-2">
+                                <a href="/admin/settings/checkout/tax/rates/{{ rate.id }}/edit" class="{{ btn_secondary }}">{{ translator.trans('edit') }}</a>
+                                <form method="POST" action="/admin/settings/checkout/tax/rates/{{ rate.id }}/delete" data-confirm="{{ translator.trans('confirm_delete_tax_rate', {name: rate.name}) }}">
+                                    {{ csrf.field()|raw }}
+                                    <button type="submit" class="rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                                </form>
+                            </div>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </section>
+
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="checkout-test"{% if outcome is not null or test_errors is not empty %} data-open{% endif %}>
+        <h2 id="checkout-test" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('check', 'w-5 h-5') }}</span>{{ translator.trans('checkout_test_title') }}
+        </h2>
+        <form method="POST" action="/admin/settings/checkout/test" class="p-5" novalidate>
+            {{ csrf.field()|raw }}
+            <p class="mb-5 text-sm text-slate-600">{{ translator.trans('checkout_test_hint') }}</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4">
+                {{ f.input('test_subtotal', 'subtotal', translator.trans('checkout_test_subtotal'), test_values.subtotal, x.err(test_errors, 'subtotal'), {inputmode: 'decimal', autocomplete: 'off', required: true}) }}
+                {{ f.input('test_quantity', 'quantity', translator.trans('checkout_test_quantity'), test_values.quantity, x.err(test_errors, 'quantity'), {inputmode: 'numeric', autocomplete: 'off', required: true}) }}
+                {{ f.select('test_country', 'country', translator.trans('checkout_test_country'), test_values.country, [{value: '', label: translator.trans('checkout_test_not_chosen')}]|merge(country_options), x.err(test_errors, 'country'), translator.trans('checkout_test_country_hint'), {'data-test-country': true}) }}
+                <div class="mb-5">
+                    <label for="test_region" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('checkout_test_region') }}</label>
+                    <select id="test_region" name="region" class="block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 disabled:bg-slate-100 disabled:text-slate-500 {{ test_errors.region is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}"{% if region_list is empty %} disabled{% endif %}>
+                        <option value="">{{ translator.trans('checkout_test_not_chosen') }}</option>
+                        {% for o in region_list %}<option value="{{ o.value }}"{% if o.value == test_values.region %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+                    </select>
+                    <p class="mt-1 text-xs text-slate-500">{{ translator.trans('checkout_test_region_hint') }}</p>
+                    <p class="mt-1 text-xs text-amber-700{% if test_values.country != '' and region_list is not empty %} hidden{% endif %}" data-region-note>{% if test_values.country == '' %}{{ translator.trans('geo_region_choose_country') }}{% elseif region_list is empty %}{{ translator.trans('geo_region_none') }}{% endif %}</p>
+                    {% if test_errors.region is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(test_errors.region) }}</p>{% endif %}
+                </div>
+                {{ f.select('test_customer', 'customer', translator.trans('checkout_test_customer'), test_values.customer, customer_options, '', '') }}
+                {{ f.select('test_delivery', 'delivery', translator.trans('checkout_test_delivery'), test_values.delivery, [{value: '', label: translator.trans('checkout_test_not_chosen')}]|merge(delivery_options), '', '') }}
+                {{ f.select('test_payment', 'payment', translator.trans('checkout_test_payment'), test_values.payment, [{value: '', label: translator.trans('checkout_test_not_chosen')}]|merge(payment_options), '', '') }}
+            </div>
+            <button type="submit" class="{{ btn_secondary }}">{{ translator.trans('checkout_test_run') }}</button>
+        </form>
+
+        {% if outcome is not null %}
+        <div class="border-t border-slate-200 p-5 space-y-4" aria-live="polite">
+            <h3 class="text-base font-semibold text-slate-900">{{ translator.trans('checkout_test_result') }}</h3>
+
+            {% if outcome.errors is not empty %}
+            <ul class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 space-y-1" role="alert">
+                {% for error in outcome.errors %}<li>{{ translator.trans(error.key, {amount: currency.format(error.params.amount / 100)}) }}</li>{% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-sm text-green-700">{{ translator.trans('checkout_test_can_order') }}</p>
+            {% endif %}
+
+            <dl class="max-w-md space-y-2 text-sm">
+                <div class="flex justify-between gap-4"><dt class="text-slate-600">{{ translator.trans('subtotal') }}</dt><dd class="font-medium text-slate-900">{{ m.money(outcome.subtotalCents / 100) }}</dd></div>
+                {% for line in outcome.lines %}
+                <div class="flex justify-between gap-4">
+                    <dt class="text-slate-600">{{ line.label }} <span class="text-xs text-slate-400">({{ translator.trans('checkout_line_' ~ line.type) }}{% if line.included %}, {{ translator.trans('checkout_tax_included_short') }}{% endif %})</span></dt>
+                    <dd class="font-medium text-slate-900">{{ m.money(line.cents / 100) }}</dd>
+                </div>
+                {% endfor %}
+                <div class="flex justify-between gap-4 border-t border-slate-200 pt-2"><dt class="font-semibold text-slate-900">{{ translator.trans('total') }}</dt><dd class="font-bold text-blue-700">{{ m.money(outcome.totalCents / 100) }}</dd></div>
+            </dl>
+
+            <ul class="space-y-1 text-sm text-slate-700">
+                <li>{{ translator.trans('checkout_test_free_delivery') }}: <strong>{{ translator.trans(outcome.freeDelivery ? 'yes' : 'no') }}</strong></li>
+                <li>{{ translator.trans('checkout_test_hidden_delivery') }}:
+                    {% if outcome.hiddenDelivery is empty %}—{% else %}{% for id in outcome.hiddenDelivery %}{{ delivery_names[id]|default('#' ~ id) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</li>
+                <li>{{ translator.trans('checkout_test_hidden_payment') }}:
+                    {% if outcome.hiddenPayment is empty %}—{% else %}{% for id in outcome.hiddenPayment %}{{ payment_names[id]|default('#' ~ id) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</li>
+                <li>{{ translator.trans('checkout_test_applied') }}:
+                    {% if outcome.appliedRules is empty %}—{% else %}{% for rule in rules|filter(r => r.id in outcome.appliedRules) %}{{ rule.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</li>
+            </ul>
+        </div>
+        {% endif %}
+    </section>
+</div>
+<script src="/assets/js/geo-regions.js"></script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var country = document.querySelector('[data-test-country]'), region = document.getElementById('test_region');
+    if (!country || !region) { return; }
+    GeoRegions.bind(country, region, {
+        prefix: true,
+        placeholder: {{ translator.trans('checkout_test_not_chosen')|json_encode|raw }},
+        note: region.parentNode.querySelector('[data-region-note]'),
+        texts: {
+            choose: {{ translator.trans('geo_region_choose_country')|json_encode|raw }}, none: {{ translator.trans('geo_region_none')|json_encode|raw }},
+            loading: {{ translator.trans('geo_region_loading')|json_encode|raw }}, error: {{ translator.trans('geo_region_error')|json_encode|raw }}
+        }
+    });
+})();
+</script>
+{% endblock %}

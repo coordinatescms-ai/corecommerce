@@ -1,0 +1,243 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{% macro err(e, params, field) %}{% if e[field] is defined %}{{ translator.trans(e[field], params[field]|default({})) }}{% endif %}{% endmacro %}
+
+{# One value control per kind; the row's script shows the one that fits the chosen field/type and disables the rest, so only it is sent. #}
+{% macro value_controls(name, kind, value, cfg, placeholder, label) %}
+{% set field_class = 'block min-w-0 flex-1 basis-40 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500' %}
+<input type="text" name="{{ name }}" value="{{ kind == 'text' ? value : '' }}" data-kind="text" placeholder="{{ placeholder }}" autocomplete="off" aria-label="{{ label }}"
+       class="{{ field_class }}{% if kind != 'text' %} hidden{% endif %}"{% if kind != 'text' %} disabled{% endif %}>
+<select multiple size="6" name="{{ name }}[]" data-kind="countries" aria-label="{{ label }}" class="{{ field_class }}{% if kind != 'countries' %} hidden{% endif %}"{% if kind != 'countries' %} disabled{% endif %}>
+    {% for o in cfg.countries %}<option value="{{ o.value }}"{% if kind == 'countries' and o.value in value %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+</select>
+{% set region_country = (kind == 'regions' and value is iterable and value|length > 0) ? (value|first|split('-')|first) : '' %}
+<select data-kind="region-country" aria-label="{{ translator.trans('checkout_condition_region_country') }}" class="{{ field_class }}{% if kind != 'regions' %} hidden{% endif %}"{% if kind != 'regions' %} disabled{% endif %}>
+    <option value="">{{ translator.trans('geo_country_choose') }}</option>
+    {% for o in cfg.region_countries %}<option value="{{ o.value }}"{% if o.value == region_country %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+</select>
+<select multiple size="8" name="{{ name }}[]" data-kind="regions" aria-label="{{ label }}" class="{{ field_class }}{% if kind != 'regions' %} hidden{% endif %}"{% if kind != 'regions' %} disabled{% endif %}>
+    {% for group in cfg.regions %}{% if kind == 'regions' and value is iterable and group.options|filter(o => o.value in value)|length > 0 %}<optgroup label="{{ group.label }}">{% for o in group.options %}<option value="{{ o.value }}"{% if o.value in value %} selected{% endif %}>{{ o.label }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}
+</select>
+{% for k, options in {customer: cfg.customer, delivery: cfg.delivery, payment: cfg.payment} %}
+<select name="{{ name }}" data-kind="{{ k }}" aria-label="{{ label }}" class="{{ field_class }}{% if kind != k %} hidden{% endif %}"{% if kind != k %} disabled{% endif %}>
+    {% if k != 'customer' %}<option value="">—</option>{% endif %}
+    {% for o in options %}<option value="{{ o.value }}"{% if kind == k and o.value == value %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+</select>
+{% endfor %}
+{% endmacro %}
+
+{% macro condition_row(i, row, cfg, error) %}
+{% import _self as r %}
+{% set kind = cfg.condition_kinds[row.field]|default('text') %}
+<div class="rounded-md border border-slate-200 bg-slate-50 p-3" data-row>
+    <div class="flex flex-wrap items-start gap-2">
+        <select name="conditions[{{ i }}][field]" data-field aria-label="{{ translator.trans('checkout_condition_field') }}" class="block basis-44 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            {% for o in cfg.fields %}<option value="{{ o.value }}"{% if o.value == row.field %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+        </select>
+        <select name="conditions[{{ i }}][op]" data-op aria-label="{{ translator.trans('checkout_condition_op') }}" class="block basis-36 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            {% for op in cfg.field_ops[row.field]|default(cfg.field_ops.subtotal) %}<option value="{{ op }}"{% if op == row.op %} selected{% endif %}>{{ cfg.op_labels[op] }}</option>{% endfor %}
+        </select>
+        {{ r.value_controls('conditions[' ~ i ~ '][value]', kind, row.value, cfg, cfg.placeholders[row.field]|default(''), translator.trans('checkout_condition_value')) }}
+        <button type="button" data-remove class="rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500">{{ translator.trans('checkout_remove') }}</button>
+    </div>
+    <p class="mt-1 text-xs text-slate-500{% if kind != 'countries' and kind != 'regions' %} hidden{% endif %}" data-countries-hint>{{ translator.trans(kind == 'regions' ? 'checkout_regions_hint' : 'checkout_countries_hint') }}</p>
+    <p class="mt-1 text-xs text-amber-700{% if kind != 'regions' or row.value|length > 0 %} hidden{% endif %}" data-region-note>{% if kind == 'regions' and row.value|length == 0 %}{{ translator.trans('geo_region_choose_country') }}{% endif %}</p>
+    <p class="mt-2 text-sm text-red-600{% if not error %} hidden{% endif %}" role="alert">{% if error %}{{ translator.trans(error) }}{% endif %}</p>
+</div>
+{% endmacro %}
+
+{% macro action_row(i, row, cfg, error) %}
+{% import _self as r %}
+{% set kind = cfg.action_kinds[row.type]|default('text') %}
+<div class="rounded-md border border-slate-200 bg-slate-50 p-3" data-row>
+    <div class="flex flex-wrap items-start gap-2">
+        <select name="actions[{{ i }}][type]" data-type aria-label="{{ translator.trans('checkout_action_type') }}" class="block basis-56 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            {% for o in cfg.types %}<option value="{{ o.value }}"{% if o.value == row.type %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+        </select>
+        {{ r.value_controls('actions[' ~ i ~ '][value]', kind, row.value, cfg, cfg.placeholders[row.type]|default(''), translator.trans('checkout_condition_value')) }}
+        <button type="button" data-remove class="rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500">{{ translator.trans('checkout_remove') }}</button>
+    </div>
+    <p class="mt-2 text-sm text-red-600{% if not error %} hidden{% endif %}" role="alert">{% if error %}{{ translator.trans(error) }}{% endif %}</p>
+</div>
+{% endmacro %}
+
+{% block title %}{{ translator.trans('admin_menu_settings') }}{% endblock %}
+
+{% block content %}
+{% import _self as m %}
+{% set e = errors %}
+{% set action = rule ? '/admin/settings/checkout/rules/' ~ rule.id : '/admin/settings/checkout/rules' %}
+{% set cfg = {
+    fields: field_options, types: type_options, field_ops: field_ops, op_labels: op_labels, condition_kinds: condition_kinds, action_kinds: action_kinds,
+    placeholders: placeholders, customer: customer_options, delivery: delivery_options, payment: payment_options, countries: country_options, regions: region_options, region_countries: region_country_options
+} %}
+{% set empty_condition = {field: 'subtotal', op: 'gte', value: ''} %}
+{% set empty_action = {type: 'discount_percent', value: ''} %}
+{% set btn_secondary = 'inline-flex items-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+
+<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 mb-6">{{ translator.trans('admin_menu_settings') }}</h1>
+{% include 'admin/settings/_tabs.twig' %}
+
+{% if e is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<form method="POST" action="{{ action }}" class="max-w-4xl space-y-6" novalidate data-rule-form
+      data-cfg="{{ {ops: field_ops, opLabels: op_labels, conditionKinds: condition_kinds, actionKinds: action_kinds, placeholders: placeholders}|json_encode }}"
+      data-geo-texts="{{ {choose: translator.trans('geo_region_choose_country'), none: translator.trans('geo_region_none'), loading: translator.trans('geo_region_loading'), error: translator.trans('geo_region_error')}|json_encode }}"
+      data-hint-countries="{{ translator.trans('checkout_countries_hint') }}" data-hint-regions="{{ translator.trans('checkout_regions_hint') }}"
+      data-max-conditions="{{ limits.conditions }}" data-max-actions="{{ limits.actions }}">
+    {{ csrf.field()|raw }}
+
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="rule-title">
+        <h2 id="rule-title" class="flex items-center gap-3 px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">
+            <span class="text-slate-500">{{ icons.icon('settings', 'w-5 h-5') }}</span>{{ translator.trans(rule ? 'checkout_rule_edit' : 'checkout_rule_new') }}
+        </h2>
+        <div class="p-5">
+            {{ f.input('name', 'name', translator.trans('checkout_rule_name'), values.name, m.err(e, params, 'name'),
+                {required: true, maxlength: limits.name, autocomplete: 'off'}, translator.trans('checkout_rule_name_hint')) }}
+            {% if name_locales|length > 0 %}
+            <fieldset class="mb-5">
+                <legend class="mb-1 text-sm font-medium text-slate-700">{{ translator.trans('checkout_rule_name_i18n') }}</legend>
+                <p class="mb-3 text-xs text-slate-500">{{ translator.trans('checkout_rule_name_i18n_hint') }}</p>
+                <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+                    {% for code, label in name_locales %}
+                    {{ f.input('name-i18n-' ~ code, 'name_i18n[' ~ code ~ ']', label, values.names[code]|default(''), m.err(e, params, 'name_i18n.' ~ code),
+                        {maxlength: limits.name, autocomplete: 'off', placeholder: values.name}) }}
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% endif %}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+                {{ f.input('priority', 'priority', translator.trans('checkout_rule_priority'), values.priority, m.err(e, params, 'priority'),
+                    {type: 'number', min: 0, max: limits.priority, step: 1, inputmode: 'numeric', required: true}, translator.trans('checkout_rule_priority_hint')) }}
+                {{ f.select('match_mode', 'match_mode', translator.trans('checkout_rule_match'), values.match,
+                    [{value: 'all', label: translator.trans('checkout_match_all')}, {value: 'any', label: translator.trans('checkout_match_any')}], m.err(e, params, 'match_mode'), translator.trans('checkout_rule_match_hint')) }}
+            </div>
+            <label class="flex items-center gap-2 text-sm text-slate-700 mb-2">
+                <input type="checkbox" name="stop_after" value="1" class="rounded border-slate-300"{% if values.stop %} checked{% endif %}>
+                {{ translator.trans('checkout_rule_stop') }}
+            </label>
+            <p class="mb-4 ml-6 text-xs text-slate-500">{{ translator.trans('checkout_rule_stop_hint') }}</p>
+            <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="is_enabled" value="1" class="rounded border-slate-300"{% if values.is_enabled %} checked{% endif %}>
+                {{ translator.trans('checkout_rule_enabled') }}
+            </label>
+        </div>
+    </section>
+
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="rule-conditions">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200">
+            <h2 id="rule-conditions" class="text-lg font-semibold text-slate-900">{{ translator.trans('checkout_conditions') }}</h2>
+            <button type="button" data-add="condition" class="{{ btn_secondary }} gap-2">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('checkout_add_condition') }}</button>
+        </div>
+        <div class="p-5 space-y-3">
+            <p class="text-sm text-slate-600">{{ translator.trans('checkout_conditions_hint') }}</p>
+            <p class="text-sm text-red-600{% if e.conditions is not defined %} hidden{% endif %}" role="alert">{{ m.err(e, params, 'conditions') }}</p>
+            <p class="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500{% if values.conditions is not empty %} hidden{% endif %}" data-empty="condition">{{ translator.trans('checkout_conditions_empty') }}</p>
+            <div class="space-y-3" data-list="condition">
+                {% for row in values.conditions %}{{ m.condition_row(loop.index0, row, cfg, e['c' ~ loop.index0]|default('')) }}{% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="rule-actions">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-200">
+            <h2 id="rule-actions" class="text-lg font-semibold text-slate-900">{{ translator.trans('checkout_actions') }}</h2>
+            <button type="button" data-add="action" class="{{ btn_secondary }} gap-2">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('checkout_add_action') }}</button>
+        </div>
+        <div class="p-5 space-y-3">
+            <p class="text-sm text-slate-600">{{ translator.trans('checkout_actions_hint') }}</p>
+            <p class="text-sm text-red-600{% if e.actions is not defined %} hidden{% endif %}" role="alert">{{ m.err(e, params, 'actions') }}</p>
+            <div class="space-y-3" data-list="action">
+                {% for row in values.actions %}{{ m.action_row(loop.index0, row, cfg, e['a' ~ loop.index0]|default('')) }}{% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <div class="flex flex-wrap gap-3">
+        <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        <a href="/admin/settings/checkout" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+    </div>
+
+    <template data-template="condition">{{ m.condition_row('__i__', empty_condition, cfg, '') }}</template>
+    <template data-template="action">{{ m.action_row('__i__', empty_action, cfg, '') }}</template>
+</form>
+
+<script src="/assets/js/geo-regions.js"></script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-rule-form]');
+    if (!form) return;
+    var cfg = JSON.parse(form.dataset.cfg || '{}');
+    var max = {condition: parseInt(form.dataset.maxConditions, 10), action: parseInt(form.dataset.maxActions, 10)};
+
+    function showKind(row, kind) {
+        row.querySelectorAll('[data-kind]').forEach(function (el) {
+            var on = el.dataset.kind === kind || (kind === 'regions' && el.dataset.kind === 'region-country');
+            el.classList.toggle('hidden', !on);
+            el.disabled = !on;
+        });
+    }
+    function setup(row, type) {
+        if (type === 'condition') {
+            var field = row.querySelector('[data-field]'), op = row.querySelector('[data-op]');
+            var sync = function () {
+                var ops = cfg.ops[field.value] || [], current = op.value;
+                op.innerHTML = '';
+                ops.forEach(function (o) { op.add(new Option(cfg.opLabels[o], o)); });
+                if (ops.indexOf(current) !== -1) op.value = current;
+                showKind(row, cfg.conditionKinds[field.value] || 'text');
+                if (cfg.conditionKinds[field.value] === 'regions' && note) { var rcNow = row.querySelector('[data-kind="region-country"]'); if (rcNow && !rcNow.value) { note.textContent = JSON.parse(form.dataset.geoTexts).choose; } note.classList.toggle('hidden', !note.textContent); } else if (note) { note.classList.add('hidden'); }
+                var hint = row.querySelector('[data-countries-hint]'), ck = cfg.conditionKinds[field.value];
+                if (hint) { hint.classList.toggle('hidden', ck !== 'countries' && ck !== 'regions'); hint.textContent = ck === 'regions' ? form.dataset.hintRegions : form.dataset.hintCountries; }
+                var text = row.querySelector('[data-kind="text"]'); if (text) text.placeholder = cfg.placeholders[field.value] || '';
+            };
+            field.addEventListener('change', sync);
+            var rc = row.querySelector('[data-kind="region-country"]'), rs = row.querySelector('[data-kind="regions"]'), note = row.querySelector('[data-region-note]');
+            if (rc && rs && window.GeoRegions) {
+                // the regions of the chosen country only; asked from the server on every change (the old choice is dropped)
+                GeoRegions.bind(rc, rs, {prefix: true, placeholder: null, note: note, texts: JSON.parse(form.dataset.geoTexts)});
+            }
+        } else {
+            var kind = row.querySelector('[data-type]');
+            kind.addEventListener('change', function () {
+                var k = cfg.actionKinds[kind.value] || 'none';
+                showKind(row, k);
+                var text = row.querySelector('[data-kind="text"]'); if (text) text.placeholder = cfg.placeholders[kind.value] || '';
+            });
+            // "no value" kinds hide every control
+            showKind(row, cfg.actionKinds[kind.value] || 'none');
+        }
+        row.querySelector('[data-remove]').addEventListener('click', function () { row.remove(); refresh(); });
+    }
+    function refresh() {
+        var empty = form.querySelector('[data-empty="condition"]');
+        if (empty) empty.classList.toggle('hidden', form.querySelectorAll('[data-list="condition"] [data-row]').length > 0);
+        ['condition', 'action'].forEach(function (type) {
+            var btn = form.querySelector('[data-add="' + type + '"]');
+            btn.disabled = form.querySelectorAll('[data-list="' + type + '"] [data-row]').length >= max[type];
+            btn.classList.toggle('opacity-50', btn.disabled);
+        });
+    }
+    var counters = {condition: 1000, action: 1000};
+    form.querySelectorAll('[data-list="condition"] [data-row]').forEach(function (row) { setup(row, 'condition'); });
+    form.querySelectorAll('[data-list="action"] [data-row]').forEach(function (row) { setup(row, 'action'); });
+    form.querySelectorAll('[data-add]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var type = button.dataset.add, list = form.querySelector('[data-list="' + type + '"]');
+            if (list.querySelectorAll('[data-row]').length >= max[type]) return;
+            var html = form.querySelector('[data-template="' + type + '"]').innerHTML.replace(/__i__/g, String(counters[type]++));
+            var holder = document.createElement('div'); holder.innerHTML = html.trim();
+            var row = holder.firstElementChild; list.appendChild(row); setup(row, type);
+            if (type === 'action') { var k = cfg.actionKinds[row.querySelector('[data-type]').value]; showKind(row, k || 'none'); }
+            refresh();
+            var first = row.querySelector('select'); if (first) first.focus();
+        });
+    });
+    refresh();
+})();
+</script>
+{% endblock %}

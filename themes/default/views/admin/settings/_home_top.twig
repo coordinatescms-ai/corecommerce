@@ -1,0 +1,88 @@
+{# Settings of the top block of the home page. home_top: locales (code => label), values, defaults, errors, params, cards, max, image_max_mb #}
+{% set h = home_top %}
+{% set he = h.errors %}
+{% macro err(h, field) %}{% if h.errors[field] is defined %}{{ translator.trans(h.errors[field], h.params[field]|default({})) }}{% endif %}{% endmacro %}
+{% import _self as hm %}
+{% import '_icons.twig' as icons %}
+
+{% if he is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<form method="POST" action="/admin/settings/appearance/home-top" enctype="multipart/form-data" novalidate data-home-top-form data-image-max="{{ h.image_max_bytes }}"
+      data-msg-type="{{ translator.trans('error_image_type') }}" data-msg-size="{{ translator.trans('error_image_size', {size: h.image_max_mb}) }}">
+    {{ csrf.field()|raw }}
+    <label class="mb-4 inline-flex items-center gap-2 text-sm font-medium text-slate-800">
+        <input type="checkbox" name="enabled" value="1" class="rounded border-slate-300"{% if show_block %} checked{% endif %}>
+        {{ translator.trans('appearance_block_show') }}
+    </label>
+    <p class="mb-5 text-xs text-slate-500">{{ translator.trans('appearance_home_top_texts_hint') }}</p>
+
+    <fieldset class="mb-6 rounded-md border border-slate-200 p-4">
+        <legend class="px-2 text-sm font-semibold text-slate-900">{{ translator.trans('appearance_home_top_section_text') }}</legend>
+        {% for code, label in h.locales %}
+        <div class="mb-4 last:mb-0">
+            <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ label }}</p>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                    <label for="ht-title-{{ code }}" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('appearance_home_top_title') }}</label>
+                    <input id="ht-title-{{ code }}" name="title[{{ code }}]" type="text" value="{{ h.values.title[code] }}" maxlength="{{ h.max.title }}" placeholder="{{ h.defaults.title[code] }}"
+                           class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ he['title.' ~ code] is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}" aria-invalid="{{ he['title.' ~ code] is defined ? 'true' : 'false' }}">
+                    <p class="mt-1 text-sm text-red-600{% if he['title.' ~ code] is not defined %} hidden{% endif %}" role="alert">{{ hm.err(h, 'title.' ~ code) }}</p>
+                </div>
+                <div>
+                    <label for="ht-tagline-{{ code }}" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('appearance_home_top_tagline') }}</label>
+                    <input id="ht-tagline-{{ code }}" name="tagline[{{ code }}]" type="text" value="{{ h.values.tagline[code] }}" maxlength="{{ h.max.tagline }}" placeholder="{{ h.defaults.tagline[code] }}"
+                           class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ he['tagline.' ~ code] is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}" aria-invalid="{{ he['tagline.' ~ code] is defined ? 'true' : 'false' }}">
+                    <p class="mt-1 text-sm text-red-600{% if he['tagline.' ~ code] is not defined %} hidden{% endif %}" role="alert">{{ hm.err(h, 'tagline.' ~ code) }}</p>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </fieldset>
+
+    {% for n in h.cards %}
+    {% set card = h.values.cards[n] %}
+    <fieldset class="mb-6 rounded-md border border-slate-200 p-4">
+        <legend class="px-2 text-sm font-semibold text-slate-900">{{ translator.trans('appearance_home_top_card', {number: n}) }}</legend>
+
+        <div class="mb-4 flex flex-wrap items-start gap-4">
+            <div class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-slate-300 bg-slate-50" data-icon-preview>
+                {% if card.icon %}<img src="/uploads/{{ card.icon }}" alt="" class="h-full w-full object-contain" data-icon-current>{% else %}<span class="text-slate-400" data-icon-placeholder>{{ icons.icon('image', 'w-8 h-8') }}</span>{% endif %}
+            </div>
+            <div class="min-w-0 flex-1">
+                <label for="ht-icon-{{ n }}" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('appearance_home_top_icon') }}</label>
+                <input id="ht-icon-{{ n }}" name="icon_{{ n }}" type="file" accept="image/jpeg,image/png,image/webp" data-icon-input aria-describedby="ht-icon-{{ n }}-hint ht-icon-{{ n }}-error"
+                       class="block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200">
+                <p id="ht-icon-{{ n }}-hint" class="mt-1 text-xs text-slate-500">{{ translator.trans('appearance_home_top_icon_hint', {size: h.image_max_mb}) }}</p>
+                {% if card.icon %}
+                <label class="mt-2 inline-flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" name="remove_icon_{{ n }}" value="1" class="rounded border-slate-300" data-icon-remove>{{ translator.trans('appearance_home_top_icon_remove') }}</label>
+                {% endif %}
+                <p id="ht-icon-{{ n }}-error" class="mt-1 text-sm text-red-600{% if he['icon_' ~ n] is not defined %} hidden{% endif %}" role="alert">{{ hm.err(h, 'icon_' ~ n) }}</p>
+            </div>
+        </div>
+
+        {% for code, label in h.locales %}
+        <div class="mb-4 last:mb-0">
+            <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ label }}</p>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                    <label for="ht-ct-{{ n }}-{{ code }}" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('appearance_home_top_card_title') }}</label>
+                    <input id="ht-ct-{{ n }}-{{ code }}" name="card_title[{{ n }}][{{ code }}]" type="text" value="{{ card.title[code] }}" maxlength="{{ h.max.card_title }}" placeholder="{{ h.defaults.cards[n].title[code] }}"
+                           class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ he['card_title.' ~ n ~ '.' ~ code] is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                    <p class="mt-1 text-sm text-red-600{% if he['card_title.' ~ n ~ '.' ~ code] is not defined %} hidden{% endif %}" role="alert">{{ hm.err(h, 'card_title.' ~ n ~ '.' ~ code) }}</p>
+                </div>
+                <div>
+                    <label for="ht-cx-{{ n }}-{{ code }}" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('appearance_home_top_card_text') }}</label>
+                    <textarea id="ht-cx-{{ n }}-{{ code }}" name="card_text[{{ n }}][{{ code }}]" rows="2" maxlength="{{ h.max.card_text }}" placeholder="{{ h.defaults.cards[n].text[code] }}"
+                              class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ he['card_text.' ~ n ~ '.' ~ code] is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">{{ card.text[code] }}</textarea>
+                    <p class="mt-1 text-sm text-red-600{% if he['card_text.' ~ n ~ '.' ~ code] is not defined %} hidden{% endif %}" role="alert">{{ hm.err(h, 'card_text.' ~ n ~ '.' ~ code) }}</p>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </fieldset>
+    {% endfor %}
+
+    <button type="submit" class="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+</form>

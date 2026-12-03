@@ -1,0 +1,35 @@
+{# Show / hide a block and its heading. block: key, has_title; form: enabled, titles, defaults, errors, params; locales: code => label; max #}
+<form method="POST" action="/admin/settings/appearance/block" novalidate>
+    {{ csrf.field()|raw }}
+    <input type="hidden" name="block" value="{{ block.key }}">
+    {% set errors = form.errors|default({}) %}
+
+    {% if errors is not empty %}
+    <div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+    {% endif %}
+
+    <label class="mb-4 inline-flex items-center gap-2 text-sm font-medium text-slate-800">
+        <input type="checkbox" name="enabled" value="1" class="rounded border-slate-300"{% if form.enabled %} checked{% endif %}>
+        {{ translator.trans('appearance_block_show') }}
+    </label>
+
+    {% if block.has_title %}
+    <fieldset class="mb-4">
+        <legend class="mb-2 text-sm font-medium text-slate-700">{{ translator.trans('appearance_block_heading') }}</legend>
+        <p class="mb-3 text-xs text-slate-500">{{ translator.trans('appearance_block_heading_hint') }}</p>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {% for code, label in locales %}
+            {% set fieldError = errors['title.' ~ code] is defined %}
+            <div>
+                <label for="bt-{{ block.key|replace({'.': '-'}) }}-{{ code }}" class="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">{{ label }}</label>
+                <input id="bt-{{ block.key|replace({'.': '-'}) }}-{{ code }}" name="title[{{ code }}]" type="text" value="{{ form.titles[code]|default('') }}" maxlength="{{ max }}" placeholder="{{ form.defaults[code]|default('') }}"
+                       class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ fieldError ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}" aria-invalid="{{ fieldError ? 'true' : 'false' }}">
+                {% if fieldError %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(errors['title.' ~ code], form.params['title.' ~ code]|default({})) }}</p>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </fieldset>
+    {% endif %}
+
+    <button type="submit" class="rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+</form>

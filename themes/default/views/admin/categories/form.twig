@@ -1,0 +1,267 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+{% import 'admin/_fields.twig' as f %}
+
+{% set editing = category is not null %}
+{% block title %}{{ translator.trans(editing ? 'admin_category_edit' : 'admin_new_category') }}{% endblock %}
+
+{% block content %}
+{% set e = errors %}
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans(editing ? 'admin_category_edit' : 'admin_new_category') }}</h1>
+    <a href="/admin/categories" class="text-sm text-slate-600 hover:text-slate-900">&larr; {{ translator.trans('back_to_list') }}</a>
+</div>
+
+{% if e._form is defined %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans(e._form) }}</div>
+{% endif %}
+{% if e is not empty %}
+<div class="mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans('form_has_errors') }}</div>
+{% endif %}
+
+<form method="POST" action="{{ editing ? '/admin/categories/' ~ category.id : '/admin/categories' }}" enctype="multipart/form-data" novalidate data-category-form
+      data-image-max="{{ rules.image_max_bytes }}"
+      data-msg-name-required="{{ translator.trans('error_category_name_required') }}"
+      data-msg-name-short="{{ translator.trans('error_category_name_short', {min: rules.name_min}) }}"
+      data-msg-slug-invalid="{{ translator.trans('error_slug_invalid') }}"
+      data-msg-image-type="{{ translator.trans('error_image_type') }}"
+      data-msg-image-size="{{ translator.trans('error_image_size', {size: rules.image_max_mb}) }}"
+      data-label-chars="{{ translator.trans('characters_short') }}"
+      data-label-recommended="{{ translator.trans('seo_recommended') }}">
+    {{ csrf.field()|raw }}
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div class="xl:col-span-2 space-y-6">
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="main-info">
+                <h2 id="main-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('category_main_info') }}</h2>
+                <div class="p-5">
+                    {{ f.input('name', 'name', translator.trans('category_name'), values.name, e.name is defined ? translator.trans(e.name, {min: rules.name_min, max: rules.name_max}) : '',
+                        {required: true, maxlength: rules.name_max, autocomplete: 'off', autofocus: not editing}) }}
+
+                    {{ f.input('slug', 'slug', translator.trans('category_slug'), values.slug, e.slug is defined ? translator.trans(e.slug, {max: rules.slug_max}) : '',
+                        {maxlength: rules.slug_max, autocomplete: 'off', spellcheck: 'false', 'data-auto': editing ? '0' : '1'},
+                        translator.trans('category_slug_hint'), '/categories/') }}
+
+                    {{ f.select('parent_id', 'parent_id', translator.trans('category_parent'), values.parent_id, parent_options, e.parent_id is defined ? translator.trans(e.parent_id) : '') }}
+
+                    {{ f.textarea('description', 'description', translator.trans('category_description'), values.description, e.description is defined ? translator.trans(e.description, {max: rules.description_max}) : '',
+                        {rows: 6, maxlength: rules.description_max}, translator.trans('category_description_hint'), {max: rules.description_max}) }}
+
+                    <div class="mb-1">
+                        <span class="block text-sm font-medium text-slate-700 mb-1" id="image-label">{{ translator.trans('category_image') }}</span>
+                        <div class="flex flex-col sm:flex-row gap-4 items-start">
+                            <div class="w-32 h-32 shrink-0 rounded-md border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden" data-image-preview>
+                                {% if values.image %}
+                                <img src="/uploads/{{ values.image }}" alt="" class="w-full h-full object-cover" data-image-current>
+                                {% else %}
+                                <span class="text-slate-400" data-image-placeholder>{{ icons.icon('categories', 'w-8 h-8') }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" aria-labelledby="image-label" aria-describedby="image-hint image-error"
+                                       class="block w-full text-sm text-slate-600 file:mr-4 file:rounded-md file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200">
+                                <p id="image-hint" class="mt-1 text-xs text-slate-500">{{ translator.trans('category_image_hint', {size: rules.image_max_mb}) }}</p>
+                                {% if values.image %}
+                                <label class="mt-3 inline-flex items-center gap-2 text-sm text-slate-700">
+                                    <input type="checkbox" name="remove_image" value="1" class="rounded border-slate-300" data-image-remove>
+                                    {{ translator.trans('category_image_remove') }}
+                                </label>
+                                {% endif %}
+                                <p id="image-error" class="mt-1 text-sm text-red-600{% if e.image is not defined %} hidden{% endif %}" role="alert">{{ e.image is defined ? translator.trans(e.image, {size: rules.image_max_mb}) : '' }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="space-y-6">
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="carousel-info">
+                <h2 id="carousel-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('category_carousel') }}</h2>
+                <div class="p-5">
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('category_carousel_hint') }}</p>
+                    <label class="mb-4 flex items-center gap-2 text-sm font-medium text-slate-800">
+                        <input type="checkbox" name="show_in_carousel" value="1" class="rounded border-slate-300"{% if values.show_in_carousel %} checked{% endif %}>
+                        {{ translator.trans('category_show_in_carousel') }}
+                    </label>
+                    <span class="block text-sm font-medium text-slate-700 mb-1" id="icon-label">{{ translator.trans('category_carousel_icon') }}</span>
+                    <div class="flex items-start gap-4">
+                        <div class="h-20 w-20 shrink-0 overflow-hidden rounded-full border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center" data-icon-preview>
+                            {% if values.carousel_icon %}<img src="/uploads/{{ values.carousel_icon }}" alt="" class="h-full w-full object-cover" data-icon-current>{% else %}<span class="text-slate-400">{{ icons.icon('categories', 'w-7 h-7') }}</span>{% endif %}
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <input id="carousel_icon" name="carousel_icon" type="file" accept="image/jpeg,image/png,image/webp" aria-labelledby="icon-label" aria-describedby="icon-hint icon-error"
+                                   class="block w-full text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200">
+                            <p id="icon-hint" class="mt-1 text-xs text-slate-500">{{ translator.trans('category_carousel_icon_hint', {size: rules.image_max_mb}) }}</p>
+                            {% if values.carousel_icon %}
+                            <label class="mt-2 inline-flex items-center gap-2 text-sm text-slate-700">
+                                <input type="checkbox" name="remove_carousel_icon" value="1" class="rounded border-slate-300">
+                                {{ translator.trans('category_carousel_icon_remove') }}
+                            </label>
+                            {% endif %}
+                            <p id="icon-error" class="mt-1 text-sm text-red-600{% if e.carousel_icon is not defined %} hidden{% endif %}" role="alert">{{ e.carousel_icon is defined ? translator.trans(e.carousel_icon, {size: rules.image_max_mb}) : '' }}</p>
+                        </div>
+                    </div>
+                    <div class="mt-4">
+                        <label for="carousel_popularity" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('category_carousel_popularity') }}</label>
+                        <input id="carousel_popularity" name="carousel_popularity" type="number" min="0" max="{{ rules.popularity_max }}" value="{{ values.popularity_raw }}" placeholder="0"
+                               class="block w-32 rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 {{ e.carousel_popularity is defined ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('category_carousel_popularity_hint') }}</p>
+                        {% if e.carousel_popularity is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.carousel_popularity, {max: rules.popularity_max}) }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="seo-info">
+                <h2 id="seo-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('seo_settings') }}</h2>
+                <div class="p-5">
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('seo_fallback_hint') }}</p>
+                    {{ f.textarea('meta_title', 'meta_title', translator.trans('meta_title'), values.meta_title, e.meta_title is defined ? translator.trans(e.meta_title, {max: rules.meta_title_max}) : '',
+                        {rows: 2, maxlength: rules.meta_title_max}, null, {max: rules.meta_title_max, recommended: 60}) }}
+                    {{ f.textarea('meta_description', 'meta_description', translator.trans('meta_description'), values.meta_description, e.meta_description is defined ? translator.trans(e.meta_description, {max: rules.meta_description_max}) : '',
+                        {rows: 4, maxlength: rules.meta_description_max}, null, {max: rules.meta_description_max, recommended: 160}) }}
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-center gap-3">
+        <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
+        <a href="/admin/categories" class="rounded-md border border-slate-300 bg-white px-6 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var form = document.querySelector('[data-category-form]');
+    var d = form.dataset;
+    var name = form.elements.name, slug = form.elements.slug, image = form.elements.image;
+
+    var MAP = {'а':'a','б':'b','в':'v','г':'h','ґ':'g','д':'d','е':'e','є':'ye','ж':'zh','з':'z','и':'y','і':'i','ї':'yi','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ь':'','ю':'yu','я':'ya','ы':'y','э':'e','ё':'yo','ъ':'',"'":'','’':'','ʼ':'','ä':'ae','ö':'oe','ü':'ue','ß':'ss'};
+    function slugify(text) {
+        text = text.toLowerCase().trim().replace(/./gu, function (c) { return MAP.hasOwnProperty(c) ? MAP[c] : c; });
+        if (text.normalize) text = text.normalize('NFD').replace(/[̀-ͯ]/g, '');
+        return text.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 150);
+    }
+
+    function show(input, message) {
+        var box = document.getElementById(input.id + '-error');
+        box.textContent = message;
+        box.classList.toggle('hidden', !message);
+        input.setAttribute('aria-invalid', message ? 'true' : 'false');
+        input.classList.toggle('border-red-500', !!message);
+        input.classList.toggle('border-slate-300', !message);
+    }
+
+    function checkName() {
+        var value = name.value.replace(/\s+/g, ' ').trim();
+        if (value === '') return d.msgNameRequired;
+        return Array.from(value).length < 2 ? d.msgNameShort : '';
+    }
+
+    function checkSlug() {
+        var value = slug.value.trim().toLowerCase();
+        return value === '' || /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(value) ? '' : d.msgSlugInvalid;
+    }
+
+    // slug follows the name until the person edits it by hand
+    name.addEventListener('input', function () {
+        if (slug.dataset.auto === '1') { slug.value = slugify(name.value); show(slug, ''); }
+        if (name.getAttribute('aria-invalid') === 'true') show(name, checkName());
+    });
+    slug.addEventListener('input', function () {
+        slug.dataset.auto = slug.value === '' ? '1' : '0';
+        if (slug.getAttribute('aria-invalid') === 'true') show(slug, checkSlug());
+    });
+    // Do not reveal an error when focus moves to the submit button: the layout shift would swallow the click (submit validates anyway).
+    function leavesForSubmit(event) { return event.relatedTarget && event.relatedTarget.type === 'submit'; }
+    name.addEventListener('blur', function (event) { if (!leavesForSubmit(event)) show(name, checkName()); });
+    slug.addEventListener('blur', function (event) { if (!leavesForSubmit(event)) show(slug, checkSlug()); });
+
+    // counters of the textareas
+    document.querySelectorAll('[data-counter-for]').forEach(function (counter) {
+        var field = document.getElementById(counter.dataset.counterFor);
+        var max = +counter.dataset.max, recommended = +counter.dataset.recommended;
+        function update() {
+            var length = Array.from(field.value).length;
+            counter.textContent = length + ' / ' + max + (recommended ? ' · ' + d.labelRecommended + ' ' + recommended : '');
+            counter.classList.toggle('text-amber-600', recommended > 0 && length > recommended);
+            counter.classList.toggle('text-slate-500', !(recommended > 0 && length > recommended));
+        }
+        field.addEventListener('input', update);
+        update();
+    });
+
+    // image: checks and preview
+    var preview = document.querySelector('[data-image-preview]');
+    var original = preview.innerHTML;
+    var remove = form.querySelector('[data-image-remove]');
+    var objectUrl = null;
+
+    function resetPreview() {
+        if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+        preview.innerHTML = original;
+    }
+
+    image.addEventListener('change', function () {
+        var file = image.files[0];
+        var error = document.getElementById('image-error');
+        error.classList.add('hidden');
+        resetPreview();
+        if (!file) return;
+
+        var message = '';
+        if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) message = d.msgImageType;
+        else if (file.size > +d.imageMax) message = d.msgImageSize;
+
+        if (message) {
+            image.value = '';
+            error.textContent = message;
+            error.classList.remove('hidden');
+            return;
+        }
+
+        objectUrl = URL.createObjectURL(file);
+        preview.innerHTML = '';
+        var img = document.createElement('img');
+        img.src = objectUrl; img.alt = ''; img.className = 'w-full h-full object-cover';
+        preview.appendChild(img);
+        if (remove) remove.checked = false;
+    });
+
+    if (remove) remove.addEventListener('change', function () {
+        var current = preview.querySelector('[data-image-current]');
+        if (current) current.classList.toggle('opacity-30', remove.checked);
+        if (remove.checked) image.value = '';
+    });
+
+    // carousel icon: checks and preview
+    var icon = form.elements.carousel_icon;
+    var iconPreview = document.querySelector('[data-icon-preview]');
+    var iconOriginal = iconPreview.innerHTML;
+    icon.addEventListener('change', function () {
+        var file = icon.files[0], error = document.getElementById('icon-error');
+        error.classList.add('hidden'); iconPreview.innerHTML = iconOriginal;
+        if (!file) return;
+        var message = '';
+        if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) message = d.msgImageType;
+        else if (file.size > +d.imageMax) message = d.msgImageSize;
+        if (message) { icon.value = ''; error.textContent = message; error.classList.remove('hidden'); return; }
+        iconPreview.innerHTML = '';
+        var img = document.createElement('img');
+        img.src = URL.createObjectURL(file); img.alt = ''; img.className = 'h-full w-full object-cover';
+        iconPreview.appendChild(img);
+    });
+
+    form.addEventListener('submit', function (event) {
+        var nameMessage = checkName(), slugMessage = checkSlug();
+        show(name, nameMessage); show(slug, slugMessage);
+        var first = nameMessage ? name : (slugMessage ? slug : null);
+        if (first) { event.preventDefault(); first.focus(); }
+    });
+})();
+</script>
+{% endblock %}

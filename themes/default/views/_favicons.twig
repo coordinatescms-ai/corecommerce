@@ -1,0 +1,4 @@
+{# Browser and system icons from Settings → General. Nothing is printed for icons that are not set. #}
+{% if store.faviconUrl %}<link rel="icon" type="{{ store.faviconType }}" href="{{ store.faviconUrl }}">{% endif %}
+{% if store.appleTouchIconUrl %}<link rel="apple-touch-icon" sizes="180x180" href="{{ store.appleTouchIconUrl }}">{% endif %}
+{% if store.androidIcon192Url or store.androidIcon512Url %}<link rel="manifest" href="/manifest.webmanifest">{% endif %}

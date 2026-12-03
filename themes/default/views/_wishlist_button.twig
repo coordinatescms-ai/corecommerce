@@ -1,0 +1,9 @@
+{# The heart: adds a product to / removes it from "Улюблені". id = product id; class = placement and size classes.
+   The page script (layout.twig) handles data-wishlist-toggle; aria-pressed holds the state, a heart is filled when it is "true". #}
+{% set on = wishlist.has(id) %}
+<button type="button" data-wishlist-toggle="{{ id }}" aria-pressed="{{ on ? 'true' : 'false' }}"
+        aria-label="{{ translator.trans(on ? 'wishlist_remove' : 'wishlist_add') }}" title="{{ translator.trans(on ? 'wishlist_remove' : 'wishlist_add') }}"
+        data-label-add="{{ translator.trans('wishlist_add') }}" data-label-remove="{{ translator.trans('wishlist_remove') }}"
+        class="wishlist-heart flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-600 shadow-sm transition hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-blue-500 {{ class|default('') }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.5 3 5 6.4 5c2 0 3.6 1.1 4.6 2.6h2C14 6.1 15.600 5 17.600 5 21 5 22.800 8.500 21.500 11.800 19.500 16.400 12 21 12 21z"/></svg>
+</button>

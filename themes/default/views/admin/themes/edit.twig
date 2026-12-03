@@ -1,0 +1,97 @@
+{% extends 'admin/layout.twig' %}
+{% import '_icons.twig' as icons %}
+
+{% block title %}{{ translator.trans('themes_edit_title', {name: theme.name}) }}{% endblock %}
+
+{% block content %}
+{% set btn_primary = 'inline-flex items-center gap-2 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+{% set btn_secondary = 'inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2' %}
+
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div><a href="/admin/themes" class="mb-2 inline-flex items-center gap-2 text-sm text-blue-700 hover:underline">{{ icons.icon('chevron-down', 'h-4 w-4 rotate-90') }}{{ translator.trans('back_to_list') }}</a><h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('themes_edit_title', {name: theme.name}) }}</h1></div>
+    <span class="text-sm text-slate-500">{{ translator.trans('themes_version') }} {{ theme.version }} · {{ theme.author }}</span>
+</div>
+
+<div class="max-w-4xl space-y-6">
+    <section class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="theme-details-title">
+        <h2 id="theme-details-title" class="flex items-center gap-3 border-b border-slate-200 px-5 py-4 text-lg font-semibold text-slate-900">{{ icons.icon('edit', 'h-5 w-5 text-slate-500') }}{{ translator.trans('themes_details') }}</h2>
+        <form method="POST" action="/admin/themes/{{ theme.slug }}/details" class="space-y-5 p-5" novalidate>
+            {{ csrf.field()|raw }}
+            {% if details_error %}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ translator.trans(details_error) }}</p>{% endif %}
+            <div>
+                <label for="theme-name" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('themes_name') }}</label>
+                <input id="theme-name" name="name" type="text" maxlength="100" required value="{{ theme.form_values.name }}" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                {% if details_errors.name is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(details_errors.name) }}</p>{% endif %}
+            </div>
+            <div>
+                <label for="theme-description" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('description') }}</label>
+                <textarea id="theme-description" name="description" rows="4" maxlength="500" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">{{ theme.form_values.description }}</textarea>
+                {% if details_errors.description is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(details_errors.description) }}</p>{% endif %}
+            </div>
+            <div>
+                <label for="theme-parent" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('themes_parent') }}</label>
+                <select id="theme-parent" name="parent" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                    <option value="">{{ translator.trans('themes_no_parent') }}</option>
+                    {% for parent in parents %}<option value="{{ parent.slug }}"{% if theme.form_values.parent == parent.slug %} selected{% endif %}>{{ parent.name }}</option>{% endfor %}
+                </select>
+                <p class="mt-1 text-xs text-slate-500">{{ translator.trans('themes_parent_hint') }}</p>
+                {% if details_errors.parent is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(details_errors.parent) }}</p>{% endif %}
+            </div>
+            <div class="flex flex-wrap gap-3"><button type="submit" class="{{ btn_primary }}">{{ icons.icon('check', 'h-4 w-4') }}{{ translator.trans('save') }}</button><a href="/admin/themes" class="{{ btn_secondary }}">{{ translator.trans('cancel') }}</a></div>
+        </form>
+    </section>
+
+    <section id="theme-options" class="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="theme-options-title">
+        <h2 id="theme-options-title" class="flex items-center gap-3 border-b border-slate-200 px-5 py-4 text-lg font-semibold text-slate-900">{{ icons.icon('settings', 'h-5 w-5 text-slate-500') }}{{ translator.trans('themes_options_title') }}</h2>
+        {% if theme.settings is empty %}
+        <p class="p-5 text-sm text-slate-600">{{ translator.trans('themes_options_empty') }}</p>
+        {% else %}
+        <form method="POST" action="/admin/themes/{{ theme.slug }}/settings" class="space-y-5 p-5" novalidate>
+            {{ csrf.field()|raw }}
+            <p class="text-sm text-slate-600">{{ translator.trans('themes_options_hint') }}</p>
+            {% if option_errors._form is defined %}<p class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ translator.trans(option_errors._form) }}</p>{% endif %}
+            {% for option in theme.settings %}
+            {% if theme.option_values[option.key] is defined %}{% set value = theme.option_values[option.key] %}{% else %}{% set value = option.default %}{% endif %}
+            <div>
+                {% if option.type == 'checkbox' %}
+                <input type="hidden" name="options[{{ option.key }}]" value="0">
+                <label for="option-{{ option.key }}" class="flex items-center gap-2 text-sm font-medium text-slate-700"><input id="option-{{ option.key }}" type="checkbox" name="options[{{ option.key }}]" value="1"{% if value %} checked{% endif %} class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">{{ translator.trans(option.label) }}</label>
+                {% else %}
+                <label for="option-{{ option.key }}" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans(option.label) }}</label>
+                {% if option.type == 'textarea' %}
+                <textarea id="option-{{ option.key }}" name="options[{{ option.key }}]" rows="4" maxlength="5000" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">{{ value }}</textarea>
+                {% elseif option.type == 'select' %}
+                <select id="option-{{ option.key }}" name="options[{{ option.key }}]" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">{% for option_value, option_label in option.options %}<option value="{{ option_value }}"{% if value == option_value %} selected{% endif %}>{{ translator.trans(option_label) }}</option>{% endfor %}</select>
+                {% elseif option.type == 'color' %}
+                <div class="flex items-center gap-3"><input id="option-{{ option.key }}" name="options[{{ option.key }}]" type="color" value="{{ value }}" data-theme-color-input class="h-10 w-14 cursor-pointer rounded-md border border-slate-300 bg-white p-1 focus:outline-none focus:ring-2 focus:ring-blue-500"><span id="option-{{ option.key }}-swatch" data-theme-color-swatch class="h-8 w-8 rounded border border-slate-300" aria-hidden="true"></span><output id="option-{{ option.key }}-value" for="option-{{ option.key }}" data-theme-color-value class="font-mono text-sm text-slate-600">{{ value|upper }}</output></div>
+                {% else %}
+                <input id="option-{{ option.key }}" name="options[{{ option.key }}]" type="{{ option.type == 'number' ? 'number' : (option.type == 'url' ? 'url' : 'text') }}" value="{{ value }}"{% if option.type == 'number' %} min="{{ option.min }}" max="{{ option.max }}"{% endif %} maxlength="{{ option.type == 'text' ? 500 : 2048 }}" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                {% endif %}
+                {% endif %}
+                {% if option.hint %}<p class="mt-1 text-xs text-slate-500">{{ translator.trans(option.hint) }}</p>{% endif %}
+                {% if option_errors[option.key] is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(option_errors[option.key]) }}</p>{% endif %}
+            </div>
+            {% endfor %}
+            <button type="submit" class="{{ btn_primary }}">{{ icons.icon('check', 'h-4 w-4') }}{{ translator.trans('save') }}</button>
+        </form>
+        {% endif %}
+    </section>
+</div>
+<script nonce="{{ csp_nonce() }}">
+(() => {
+    document.querySelectorAll('[data-theme-color-input]').forEach((input) => {
+        const updateSwatch = () => {
+            if (!/^#[0-9a-f]{6}$/i.test(input.value)) return;
+            const container = input.parentElement;
+            const swatch = container.querySelector('[data-theme-color-swatch]');
+            const output = container.querySelector('[data-theme-color-value]');
+            if (swatch) swatch.style.backgroundColor = input.value;
+            if (output) output.value = input.value.toUpperCase();
+        };
+        input.addEventListener('input', updateSwatch);
+        input.addEventListener('change', updateSwatch);
+        updateSwatch();
+    });
+})();
+</script>
+{% endblock %}

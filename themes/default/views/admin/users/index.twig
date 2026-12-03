@@ -1,0 +1,84 @@
+{% extends 'admin/layout.twig' %}
+
+{% block title %}{{ translator.trans('admin_menu_users') }}{% endblock %}
+
+{% block content %}
+{% set query = (data.q != '' ? '&q=' ~ data.q|url_encode : '') ~ (data.role != '' ? '&role=' ~ data.role|url_encode : '') %}
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_users') }}</h1>
+    <span class="text-sm text-slate-500">{{ translator.trans('users_total', {total: data.total}) }}</span>
+</div>
+
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm">
+    <form method="GET" action="/admin/users" role="search" class="px-5 py-4 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-[1fr_14rem_auto] gap-2">
+        <label for="users-q" class="sr-only">{{ translator.trans('users_search') }}</label>
+        <input id="users-q" name="q" type="search" value="{{ data.q }}" maxlength="100" placeholder="{{ translator.trans('users_search') }}" autocomplete="off"
+               class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <label for="users-role" class="sr-only">{{ translator.trans('users_col_role') }}</label>
+        <select id="users-role" name="role" class="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">{{ translator.trans('users_role_all') }}</option>
+            {% for r in roles %}<option value="{{ r }}"{{ data.role == r ? ' selected' : '' }}>{{ translator.trans('role_' ~ r) }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('search') }}</button>
+    </form>
+
+    {% if data.rows is empty %}
+    <p class="px-5 py-10 text-center text-slate-500">{{ translator.trans(data.q != '' or data.role != '' ? 'users_search_empty' : 'users_empty') }}</p>
+    {% else %}
+    <div class="relative overflow-x-auto">
+        <table class="w-full min-w-[820px] text-sm">
+            <thead>
+                <tr class="text-left text-slate-600 border-b border-slate-200">
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('users_col_id') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('email') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('users_col_registered') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('users_col_role') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold">{{ translator.trans('users_col_phone') }}</th>
+                    <th scope="col" class="px-5 py-3 font-semibold text-right">{{ translator.trans('col_actions') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in data.rows %}
+                <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                    <td class="px-5 py-3 font-medium text-slate-900 whitespace-nowrap">{{ row.id }}</td>
+                    <td class="px-5 py-3 text-slate-900 break-all">
+                        <a href="/admin/users/{{ row.id }}" class="hover:text-blue-700">{{ row.email }}</a>
+                        <span class="block text-xs text-slate-500 break-words">{{ row.name }}</span>
+                    </td>
+                    <td class="px-5 py-3 text-slate-500 whitespace-nowrap">{{ locale.formatDateTime(row.created_at) }}</td>
+                    <td class="px-5 py-3 whitespace-nowrap">
+                        <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold {{ row.role == 'admin' ? 'bg-violet-100 text-violet-800' : 'bg-slate-100 text-slate-700' }}">{{ translator.trans('role_' ~ row.role) }}</span>
+                        {% if row.blocked %}<span class="ml-1 inline-block rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">{{ translator.trans('users_blocked_badge') }}</span>{% endif %}
+                    </td>
+                    <td class="px-5 py-3 text-slate-700 whitespace-nowrap">{{ row.phone != '' ? row.phone : '—' }}</td>
+                    <td class="px-5 py-3">
+                        <div class="flex justify-end gap-2">
+                            <a href="/admin/users/{{ row.id }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">{{ translator.trans('edit') }}</a>
+                            {% if row.id == self %}
+                            <span class="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-300 cursor-not-allowed" aria-disabled="true" title="{{ translator.trans('error_user_delete_self') }}">{{ translator.trans('delete') }}</span>
+                            {% else %}
+                            <form method="POST" action="/admin/users/{{ row.id }}/delete" data-confirm="{{ translator.trans('users_delete_confirm', {email: row.email}) }}">
+                                {{ csrf.field()|raw }}
+                                <button type="submit" class="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50">{{ translator.trans('delete') }}</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if data.pages > 1 %}
+    <nav class="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 text-sm" aria-label="{{ translator.trans('pagination') }}">
+        <span class="text-slate-500">{{ translator.trans('pagination_summary', {page: data.page, pages: data.pages, total: data.total}) }}</span>
+        <span class="flex gap-2">
+            {% if data.page > 1 %}<a href="/admin/users?page={{ data.page - 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">&larr; {{ translator.trans('previous') }}</a>{% endif %}
+            {% if data.page < data.pages %}<a href="/admin/users?page={{ data.page + 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">{{ translator.trans('next') }} &rarr;</a>{% endif %}
+        </span>
+    </nav>
+    {% endif %}
+    {% endif %}
+</section>
+{% endblock %}
