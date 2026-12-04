@@ -73,12 +73,19 @@ if ($tests === []) {
 }
 
 $failed = [];
+$skipped = 0;
 $started = microtime(true);
 
 foreach ($tests as $test) {
     $file = $root . '/' . $test;
 
     if (!is_file($file)) {
+        if (str_starts_with($test, 'plugins/')) {
+            echo "  skipped  {$test} (plugin is not installed)\n";
+            $skipped++;
+            continue;
+        }
+
         $failed[] = $test;
         echo "  MISSING  {$test}\n";
         continue;
@@ -114,7 +121,7 @@ foreach ($tests as $test) {
     }
 }
 
-printf("\n%d of %d passed in %.1fs\n", count($tests) - count($failed), count($tests), microtime(true) - $started);
+printf("\n%d of %d passed, %d skipped, in %.1fs\n", count($tests) - count($failed) - $skipped, count($tests) - $skipped, $skipped, microtime(true) - $started);
 
 if ($failed !== []) {
     echo "Failed:\n  " . implode("\n  ", $failed) . "\n";
