@@ -2550,4 +2550,8 @@ return [
     'updates_plugins_hint' => 'Це попередження, оновлення не заблоковано. Оновіть плагін після оновлення фреймворку або вимкніть його на сторінці «Плагіни».',
     'updates_tab_badge' => 'нова',
     'updates_tab_badge_title' => 'Доступна нова версія :version',
+    'error_db_unavailable_title' => 'Не вдалося підключитися до бази даних',
+    'error_db_unavailable_text' => 'Перевірте налаштування бази даних (DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD) у файлі .env і чи запущено сервер бази даних.',
+    'error_server_title' => 'Щось пішло не так',
+    'error_server_text' => 'Сервер не зміг виконати запит. Спробуйте пізніше.',
 ];

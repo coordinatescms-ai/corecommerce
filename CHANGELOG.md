@@ -19,6 +19,7 @@ First public release.
 - Signed update system (Ed25519) with `bin/release` for building update packages.
 - Cron scheduler (`cron_manager.php`) driven from the admin panel, Redis cache/queue support, mail drivers (SMTP, Mailgun, SES, Sendmail).
 - Two installation files: `database/schema.sql` (empty shop) and `database/corecommerce.sql` (demo products, categories, attributes, options and placeholder pictures).
+- A short error page (HTTP 503, in the visitor's language) instead of a blank 500 when the database cannot be reached; details stay in `storage/logs/php-errors.log`.
 - `php bin/console key:generate` creates `APP_KEY`.
 - Test runner `php tests/run_all.php` and a GitHub Actions workflow (syntax check, both SQL files, tests on PHP 8.1 and 8.3).
 

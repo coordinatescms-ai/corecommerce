@@ -2550,4 +2550,8 @@ return [
     'updates_plugins_hint' => 'This is a warning, the update is not blocked. Update the plugin after updating the framework or switch it off on the Plugins page.',
     'updates_tab_badge' => 'new',
     'updates_tab_badge_title' => 'A new version is available: :version',
+    'error_db_unavailable_title' => 'Cannot connect to the database',
+    'error_db_unavailable_text' => 'Check the database settings (DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD) in the .env file and make sure the database server is running.',
+    'error_server_title' => 'Something went wrong',
+    'error_server_text' => 'The server could not complete the request. Please try again later.',
 ];

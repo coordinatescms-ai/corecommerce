@@ -55,7 +55,7 @@ class Connection
 
             return $pdo;
         } catch (PDOException $e) {
-            throw new \RuntimeException('Database connection failed: ' . $e->getMessage());
+            throw new DatabaseConnectionException('Database connection failed: ' . $e->getMessage(), 0, $e);
         }
     }
 

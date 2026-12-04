@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../config.php';
 
 \App\Logging\LogBootstrap::register(STORAGE_PATH . DIRECTORY_SEPARATOR . 'logs');
+\App\Http\ErrorPage::register(dirname(__DIR__) . '/src/lang', (bool) ($config['app']['debug'] ?? false));
 
 use CoreCommerce\Core\Application;
 use CoreCommerce\Core\RouteLoader;

@@ -2550,4 +2550,8 @@ return [
     'updates_plugins_hint' => 'Das ist eine Warnung, das Update ist nicht blockiert. Aktualisieren Sie das Plugin nach dem Framework-Update oder schalten Sie es auf der Seite „Plugins“ ab.',
     'updates_tab_badge' => 'neu',
     'updates_tab_badge_title' => 'Neue Version verfügbar: :version',
+    'error_db_unavailable_title' => 'Verbindung zur Datenbank nicht möglich',
+    'error_db_unavailable_text' => 'Prüfen Sie die Datenbankeinstellungen (DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD) in der Datei .env und ob der Datenbankserver läuft.',
+    'error_server_title' => 'Etwas ist schiefgelaufen',
+    'error_server_text' => 'Der Server konnte die Anfrage nicht ausführen. Bitte versuchen Sie es später erneut.',
 ];
