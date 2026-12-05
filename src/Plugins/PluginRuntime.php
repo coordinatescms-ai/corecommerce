@@ -17,7 +17,7 @@ class PluginRuntime
     /** @var array<string,PluginInterface> */
     private array $instances = [];
 
-    public function __construct(private PluginCatalog $catalog, private PluginRepository $repository, private PluginManager $manager)
+    public function __construct(private PluginCatalog $catalog, private PluginRepository $repository, private PluginManager $manager, private ?\App\Licensing\LicenseService $licenses = null)
     {
     }
 
@@ -34,6 +34,11 @@ class PluginRuntime
             $entry = $this->catalog->find($slug);
 
             if ($entry === null || $entry['manifest'] === null || !$entry['compatible']) {
+                continue;
+            }
+
+            if ($entry['manifest']['paid'] && $this->licenses !== null && !$this->licenses->allowsRun($slug)) {
+                error_log("Plugin \"{$slug}\" is paid and has no valid license for this domain: not loaded.");
                 continue;
             }
 

@@ -80,5 +80,7 @@ A few settings live in `config.php` on purpose and are not editable in the admin
 - `updates.source`: `remote` (packages come from the update server) or `local` (from the folder `storage/local_updates/`)
 - `updates.server_url`: address of the update server (HTTPS; HTTP only for localhost)
 - `updates.trusted_keys`: extra public keys whose signature is trusted, for a fork or a company with its own update server
+- `licenses.server_url`: address of the license server for paid plugins (HTTPS; HTTP only for localhost); see [Plugin development](plugins.md#paid-plugins-and-licenses)
+- `licenses.trusted_keys`: extra public keys (base64) whose license tokens are trusted, for a seller with a license server of their own
 
 See [Updates](updates.md).

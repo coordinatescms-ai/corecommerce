@@ -23,7 +23,8 @@ class PluginService
         private CarrierRegistry $carriers,
         private CarrierSettings $carrierSettings,
         private ?GatewayRegistry $gateways = null,
-        private ?PaymentSettingsInterface $paymentSettings = null
+        private ?PaymentSettingsInterface $paymentSettings = null,
+        private ?\App\Licensing\LicenseService $licenses = null
     ) {
     }
 
@@ -50,6 +51,10 @@ class PluginService
 
         if (!in_array($entry['manifest']['type'], self::SUPPORTED_TYPES, true)) {
             return $this->fail('error_plugin_type_unsupported');
+        }
+
+        if ($entry['manifest']['paid'] && ($this->licenses === null || !$this->licenses->allowsRun($slug))) {
+            return $this->fail('error_plugin_license_required');
         }
 
         try {

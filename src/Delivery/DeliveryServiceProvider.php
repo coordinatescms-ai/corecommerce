@@ -49,8 +49,20 @@ final class DeliveryServiceProvider
         $c->singleton(PluginManager::class, fn ($c) => new PluginManager(PLUGINS_PATH, $c->make(HookService::class)));
         $c->singleton(PluginRepository::class, fn () => new PluginRepository());
         $c->singleton(PluginCatalog::class, fn ($c) => new PluginCatalog(PLUGINS_PATH, $c->make(PluginRepository::class)));
-        $c->singleton(PluginRuntime::class, fn ($c) => new PluginRuntime($c->make(PluginCatalog::class), $c->make(PluginRepository::class), $c->make(PluginManager::class)));
-        $c->singleton(PluginInstaller::class, fn ($c) => new PluginInstaller($c->make(PluginCatalog::class), STORAGE_PATH . DIRECTORY_SEPARATOR . 'tmp'));
+        $c->singleton(\App\Licensing\LicenseService::class, function ($c) {
+            $app = \CoreCommerce\Core\Application::getInstance();
+            $server = $app->getConfig('licenses.server_url');
+
+            return new \App\Licensing\LicenseService(
+                $c->make(SettingsService::class),
+                new \App\Licensing\LicenseKeys(),
+                new \App\Licensing\LicenseHttp(),
+                \App\Licensing\LicenseService::domainOf((string) $app->getConfig('app.url')),
+                is_string($server) && $server !== '' ? $server : \App\Licensing\LicenseService::DEFAULT_SERVER
+            );
+        });
+        $c->singleton(PluginRuntime::class, fn ($c) => new PluginRuntime($c->make(PluginCatalog::class), $c->make(PluginRepository::class), $c->make(PluginManager::class), $c->make(\App\Licensing\LicenseService::class)));
+        $c->singleton(PluginInstaller::class, fn ($c) => new PluginInstaller($c->make(PluginCatalog::class), STORAGE_PATH . DIRECTORY_SEPARATOR . 'tmp', $c->make(\App\Licensing\LicenseService::class)));
         $c->singleton(PluginService::class, fn ($c) => new PluginService(
             $c->make(PluginCatalog::class),
             $c->make(PluginRepository::class),
@@ -59,7 +71,8 @@ final class DeliveryServiceProvider
             $c->make(CarrierRegistry::class),
             $c->make(CarrierSettings::class),
             $c->make(\App\Payment\GatewayRegistry::class),
-            $c->make(\App\Payment\PaymentSettings::class)
+            $c->make(\App\Payment\PaymentSettings::class),
+            $c->make(\App\Licensing\LicenseService::class)
         ));
         $c->singleton(DeliveryPlugins::class, fn ($c) => new DeliveryPlugins(
             $c->make(PluginRuntime::class),

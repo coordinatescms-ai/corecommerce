@@ -64,7 +64,25 @@
                     <span class="rounded bg-slate-100 px-2 py-0.5 text-slate-700">{{ translator.trans('plugins_requires_core', {version: plugin.requires_core}) }}</span>
                     {% if not plugin.compatible %}<span class="rounded bg-red-100 px-2 py-0.5 text-red-800">{{ translator.trans('plugins_incompatible') }}</span>{% endif %}
                     {% if not plugin.supported %}<span class="rounded bg-amber-100 px-2 py-0.5 text-amber-800">{{ translator.trans('plugins_type_unsupported') }}</span>{% endif %}
+                    {% if plugin.paid %}<span class="rounded bg-indigo-100 px-2 py-0.5 text-indigo-800">{{ translator.trans('plugins_paid') }}</span>{% endif %}
                 </div>
+                {% if plugin.paid %}
+                <div class="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+                    <p class="text-sm font-medium text-slate-800">{{ translator.trans('plugins_license_title') }}</p>
+                    <p class="mt-1 text-sm {{ plugin.license.state == 'none' ? 'text-amber-700' : (plugin.license.state == 'expired' ? 'text-slate-600' : 'text-green-700') }}">
+                        {{ translator.trans('plugins_license_' ~ plugin.license.state, {date: plugin.license.updates_until}) }}
+                    </p>
+                    <form method="POST" action="/admin/plugins/{{ plugin.slug }}/license" novalidate class="mt-2 flex flex-col sm:flex-row gap-2">
+                        {{ csrf.field()|raw }}
+                        <label for="license-{{ plugin.slug }}" class="sr-only">{{ translator.trans('plugins_license_key') }}</label>
+                        <input id="license-{{ plugin.slug }}" name="license_key" type="text" maxlength="100" autocomplete="off" spellcheck="false" required
+                               placeholder="{{ translator.trans('plugins_license_key') }}"
+                               class="block w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+                        <button type="submit" class="{{ btn_secondary }}">{{ translator.trans('plugins_license_button') }}</button>
+                    </form>
+                    <p class="mt-1 text-xs text-slate-500">{{ translator.trans('plugins_license_hint', {domain: license_domain}) }}</p>
+                </div>
+                {% endif %}
                 {% else %}
                 <p class="mt-3 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert">{{ translator.trans(plugin.error, plugin.error_params) }}</p>
                 {% endif %}
@@ -74,7 +92,7 @@
                     <form method="POST" action="/admin/plugins/{{ plugin.slug }}/disable">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_secondary }}">{{ translator.trans('plugins_disable') }}</button></form>
                     {% if plugin.settings_url %}<a href="{{ plugin.settings_url }}" class="{{ btn_secondary }}">{{ translator.trans('plugins_settings') }}</a>{% endif %}
                     {% elseif plugin.valid %}
-                    <form method="POST" action="/admin/plugins/{{ plugin.slug }}/enable">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_primary }}"{% if not plugin.compatible or not plugin.supported %} disabled aria-disabled="true"{% endif %}>{{ translator.trans('plugins_enable') }}</button></form>
+                    <form method="POST" action="/admin/plugins/{{ plugin.slug }}/enable">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_primary }}"{% if not plugin.compatible or not plugin.supported or (plugin.paid and plugin.license.state == 'none') %} disabled aria-disabled="true"{% endif %}>{{ translator.trans('plugins_enable') }}</button></form>
                     {% endif %}
                     {% if not plugin.enabled %}
                     <form method="POST" action="/admin/plugins/{{ plugin.slug }}/delete" data-confirm="{{ translator.trans('confirm_delete_plugin', {name: plugin.name}) }}">

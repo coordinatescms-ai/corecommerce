@@ -16,7 +16,7 @@ class PluginInstaller
     private const BARE_NAMES = ['LICENSE', 'README', 'CHANGELOG', 'NOTICE'];
     private const SKIPPED = ['.DS_Store', 'Thumbs.db'];
 
-    public function __construct(private PluginCatalog $catalog, private string $tmpDir)
+    public function __construct(private PluginCatalog $catalog, private string $tmpDir, private ?\App\Licensing\LicenseService $licenses = null)
     {
     }
 
@@ -140,6 +140,11 @@ class PluginInstaller
 
             if (version_compare($manifest['version'], $installed, '<=')) {
                 return $this->fail('error_plugin_not_newer', ['version' => $installed]);
+            }
+
+            // A paid plugin: only versions released while updates are included in the license.
+            if ($manifest['paid'] && $this->licenses !== null && !$this->licenses->allowsVersionFrom($slug, $manifest['released_at'])) {
+                return $this->fail('error_plugin_license_updates_ended', ['date' => (string) ($this->licenses->info($slug)['updates_until'] ?? '-')]);
             }
 
             $updated = true;

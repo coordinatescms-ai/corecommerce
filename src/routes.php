@@ -248,6 +248,7 @@ RouteLoader::group(['prefix' => '/admin', 'middleware' => ['admin']], function (
     RouteLoader::post('/plugins/{slug}/enable', 'App\Admin\Controllers\PluginController@enable');
     RouteLoader::post('/plugins/{slug}/disable', 'App\Admin\Controllers\PluginController@disable');
     RouteLoader::post('/plugins/{slug}/delete', 'App\Admin\Controllers\PluginController@destroy');
+    RouteLoader::post('/plugins/{slug}/license', 'App\Admin\Controllers\PluginController@license');
 
     RouteLoader::get('/themes', 'App\Admin\Controllers\ThemeController@index');
     RouteLoader::post('/themes/upload', 'App\Admin\Controllers\ThemeController@upload');

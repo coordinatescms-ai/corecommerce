@@ -37,6 +37,14 @@ $config = [
         // SECURITY_DISABLE=true switches the HTTPS redirect, HSTS and CSP off: the way back if a setting locked the site.
         'disabled' => ($_ENV['SECURITY_DISABLE'] ?? 'false') === 'true',
     ],
+    // Paid plugins (see docs/plugins.md). A paid plugin is switched on with a license key from the seller; the key is checked once
+    // by the license server, which answers with a signed token bound to this domain. Nothing else needs to be set.
+    // 'server_url': the license server (https; http only for localhost).
+    // 'trusted_keys': extra public keys (base64) whose license tokens are trusted besides the built-in one. Leave empty otherwise.
+    'licenses' => [
+        'server_url' => 'https://corecommerce.website/license/api.php',
+        'trusted_keys' => [],
+    ],
     // Updates (Settings -> Updates). Set here, not in the admin, on purpose.
     // 'source': 'remote' = packages come from the update server, 'local' = from the storage/local_updates/ folder.
     // 'server_url': address of the update server (https; http only for localhost). It serves the file updates.json.

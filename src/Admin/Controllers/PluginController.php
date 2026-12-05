@@ -2,6 +2,7 @@
 
 namespace App\Admin\Controllers;
 
+use App\Licensing\LicenseService;
 use App\Plugins\CoreVersion;
 use App\Plugins\ManifestReader;
 use App\Plugins\PluginCatalog;
@@ -74,6 +75,24 @@ class PluginController extends BaseController
         $this->redirect('/admin/plugins');
     }
 
+    public function license($slug)
+    {
+        $slug = (string) $slug;
+        $entry = $this->make(PluginCatalog::class)->find($slug);
+
+        if ($entry === null || $entry['manifest'] === null || !$entry['manifest']['paid']) {
+            Flash::add('error', 'error_plugin_not_found');
+            $this->redirect('/admin/plugins');
+
+            return;
+        }
+
+        $result = $this->make(LicenseService::class)->activate($slug, (string) $this->request()->post->string('license_key'));
+
+        Flash::add($result['ok'] ? 'success' : 'error', $result['ok'] ? 'flash_plugin_license_saved' : (string) $result['error']);
+        $this->redirect('/admin/plugins');
+    }
+
     public function destroy($slug)
     {
         $result = $this->make(PluginService::class)->delete((string) $slug);
@@ -86,6 +105,8 @@ class PluginController extends BaseController
     {
         $locale = (string) $this->make('translator')->getLocale();
         $plugins = [];
+
+        $licenses = $this->make(LicenseService::class);
 
         foreach ($this->make(PluginCatalog::class)->all() as $slug => $entry) {
             $m = $entry['manifest'];
@@ -105,6 +126,8 @@ class PluginController extends BaseController
                 'enabled' => $entry['enabled'],
                 'compatible' => $entry['compatible'],
                 'supported' => $m !== null && in_array($m['type'], PluginService::SUPPORTED_TYPES, true),
+                'paid' => $m !== null && $m['paid'],
+                'license' => $m !== null && $m['paid'] ? $licenses->info($slug) : null,
             ];
         }
 
@@ -115,6 +138,7 @@ class PluginController extends BaseController
             'upload_error' => $uploadError,
             'max_mb' => self::maxMb(),
             'zip_available' => class_exists(\ZipArchive::class),
+            'license_domain' => LicenseService::domainOf((string) \CoreCommerce\Core\Application::getInstance()->getConfig('app.url')),
         ]);
     }
 

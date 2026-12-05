@@ -56,6 +56,8 @@ plugins/my-plugin/
 | `author_url` | Empty or an `https://` URL. |
 | `type` | `other`, `delivery` or `payment`. |
 | `settings_url` | Empty or a path inside the admin panel (`/admin/...`). A plugin cannot send the administrator to another site. |
+| `paid` | Optional, `true` for a plugin that needs a license key (see [Paid plugins and licenses](#paid-plugins-and-licenses)). |
+| `released_at` | The day this version was released, `YYYY-MM-DD`. Required when `paid` is `true`. |
 
 The file must be smaller than 64 KB.
 
@@ -171,6 +173,29 @@ An archive has `plugin.json` and `plugin.php` in its root, or inside one top-lev
 - unpacks to a temporary folder and swaps it in.
 
 A plugin contains PHP and runs with the full rights of the shop. **Install plugins only from sources you trust.**
+
+## Paid plugins and licenses
+
+A seller can sell a plugin with a license key. The core only provides the shop side; the seller runs a **license server** between the shop and the payment platform, because the API key of the platform must never be shipped in a plugin.
+
+Add to `plugin.json`:
+
+```json
+"paid": true,
+"released_at": "2026-12-04"
+```
+
+How it works:
+
+1. The administrator opens **Plugins**, finds the plugin (it is marked **Paid**) and enters the license key. The key is sent once, with the plugin slug and the domain of the shop (from `APP_URL`, lower case, without `www.`), to the license server. The key is not stored.
+2. The license server checks the key with the seller's platform and answers with a **token** signed with Ed25519. The token names the plugin, the domain and the date until which updates are included. The shop verifies the signature offline against the public keys it trusts (`App\Licensing\LicenseKeys`: the built-in key plus `licenses.trusted_keys` in `config.php`). The license keys are separate from the update keys.
+3. A paid plugin can be switched on only while the shop holds a valid token for it. The Enable button stays disabled until then.
+4. A token is valid for one domain only. If the shop database is copied to another domain, the plugin is not loaded there (a line is written to the error log).
+5. **After the term the plugin keeps working.** Payments of a shop must not stop on a date. What ends is updates: a new version can be installed only if its `released_at` is not later than the `updates_until` date of the token. To get newer versions the administrator enters a new key.
+
+The license server is not part of the shop: the address is `licenses.server_url` in `config.php`. A key can belong to one domain. A seller frees it for a new domain with the reset tool of the license server.
+
+Limits, stated plainly: PHP code on the buyer's server cannot be fully protected, and a token cannot be taken back after a refund. The mechanism keeps honest shops honest, binds a key to one domain, and ties updates to the paid term.
 
 ## Rules for plugin authors
 

@@ -19,6 +19,8 @@ $root = dirname(__DIR__);
 
 $plain = [
     'tests/Core/rules_groups.php',
+    'tests/Licensing/license.php',
+    'tests/Licensing/plugin_updates.php',
     'tests/Http/local_url.php',
     'tests/Security/client_ip.php',
     'tests/Security/sanitizers.php',
