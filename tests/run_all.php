@@ -18,6 +18,7 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 
 $plain = [
+    'tests/Core/rules_groups.php',
     'tests/Http/local_url.php',
     'tests/Security/client_ip.php',
     'tests/Security/sanitizers.php',

@@ -1,0 +1,184 @@
+# Plugin development
+
+A plugin adds a feature to the shop without changing the core: a payment gateway, a delivery service, a widget, a report. Plugins live in `plugins/<slug>/`, one folder each.
+
+A plugin runs only while it is **enabled**. The code of a disabled plugin is never included.
+
+## Plugin or module?
+
+| | Plugin | Module |
+|---|---|---|
+| Folder | `plugins/<slug>/` | `modules/<Name>/` |
+| Switched on and off in the admin panel | Yes | No: the folder is present or not |
+| Installed from a ZIP in the admin panel | Yes | No |
+| Typical use | Optional features, payment, delivery | Internal building blocks of a shop |
+
+See [Modules](modules.md).
+
+## Folder layout
+
+```
+plugins/my-plugin/
+├── plugin.json        Manifest (required)
+├── plugin.php         Entry file (required): returns the class name
+├── src/               Classes, namespace Plugins\MyPlugin\
+├── migrations/        *.sql files for the plugin's own tables
+├── lang/              <locale>/messages.php
+├── views/             Twig templates
+├── assets/            Public CSS, JS, images
+└── README.md
+```
+
+## plugin.json
+
+```json
+{
+    "slug": "my-plugin",
+    "name": {"en": "My plugin", "de": "Mein Plugin"},
+    "version": "1.0.0",
+    "requires_core": "1.0.0",
+    "author": "Your name",
+    "author_url": "https://example.com",
+    "description": {"en": "What it does."},
+    "type": "other",
+    "settings_url": "/admin/my-plugin/settings"
+}
+```
+
+| Field | Rules |
+|---|---|
+| `slug` | Required. Lower-case letters, digits and hyphens, 2 to 49 characters. Must equal the folder name. |
+| `name` | Required. A string or an object per locale, up to 100 characters. |
+| `description` | A string or an object per locale, up to 500 characters. |
+| `version` | Required, `major.minor.patch` with an optional suffix. |
+| `requires_core` | Lowest core version the plugin works with. If the core is older, the plugin cannot be enabled. |
+| `author` | Up to 100 characters. |
+| `author_url` | Empty or an `https://` URL. |
+| `type` | `other`, `delivery` or `payment`. |
+| `settings_url` | Empty or a path inside the admin panel (`/admin/...`). A plugin cannot send the administrator to another site. |
+
+The file must be smaller than 64 KB.
+
+## plugin.php
+
+The entry file prepares autoloading and **returns the class name**:
+
+```php
+<?php
+
+spl_autoload_register(static function (string $class): void {
+    $prefix = 'Plugins\\MyPlugin\\';
+
+    if (str_starts_with($class, $prefix)) {
+        $file = __DIR__ . '/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+
+        if (is_file($file)) {
+            require_once $file;
+        }
+    }
+});
+
+return \Plugins\MyPlugin\MyPlugin::class;
+```
+
+## The plugin class
+
+It implements `CoreCommerce\Core\Plugin\PluginInterface`:
+
+| Method | When |
+|---|---|
+| `getName()`, `getVersion()`, `getDescription()`, `getAuthor()` | Information |
+| `activate()` | Once, when the administrator enables the plugin (after its migrations ran) |
+| `deactivate()` | When the administrator disables it |
+| `boot()` | On every request while the plugin is enabled |
+
+In `boot()` register services, hooks and slots. Keep it light: it runs on every request.
+
+```php
+public function boot(): void
+{
+    $app = Application::getInstance();
+
+    $app->make(HookService::class)->add('checkout.order_created', function (int $orderId): void {
+        // react to the order
+    });
+
+    Slots::add('product_buy_after', fn (array $ctx): string => '<p>...</p>');
+}
+```
+
+See [Hooks and slots](hooks-and-slots.md).
+
+## Capabilities
+
+A plugin declares what else it provides by implementing small interfaces from `App\Plugins\Capabilities`. The core uses them only while the plugin is enabled.
+
+| Interface | Method | What the core does |
+|---|---|---|
+| `ProvidesRoutes` | `registerRoutes()` | Calls it once per request before routing. Register routes with `RouteLoader`. |
+| `ProvidesAdminMenu` | `adminMenu()` | Adds an admin sidebar item. Returns `['key' => ..., 'route' => '/admin/...', 'icon' => ...]`. The title is the translation `admin_menu_<key>`. |
+| `ProvidesViews` | `viewsNamespace()`, `viewsPath()` | Makes templates available as `@<namespace>/file.twig`. The namespace matches `[a-z][a-z0-9_]{0,31}`. |
+| `ProvidesTranslations` | `langPath()` | Adds the folder to the translator (see [Internationalization](i18n.md)). |
+| `ProvidesAssets` | `assetsPath()` | Serves the folder at `/plugin-assets/<slug>/<file>`. Allowed extensions: css, js, png, jpg, jpeg, gif, webp, svg, woff, woff2. |
+| `ProvidesMigrations` | `migrationsPath()` | Runs the SQL files of the folder (below). |
+
+A plugin that implements none of them (for example a payment plugin) is not affected.
+
+## Database tables
+
+Put `*.sql` files in the migrations folder. File names sort in order, for example `2026_11_12_000001_create_requests.sql`.
+
+- They run when the plugin is enabled, and later for every new file (checked when an administrator works in the admin panel), so an updated plugin can add tables.
+- **Every file must be safe to run twice** (`CREATE TABLE IF NOT EXISTS`, and so on).
+- Done files are remembered in a table `pm_<slug>` (hyphens become underscores).
+- If a migration fails, the plugin is not enabled.
+- The shop never drops plugin tables. Disabling or deleting a plugin keeps its data.
+
+Use `TransactionManager` for multi-step writes (see [ORM and transactions](orm.md)). If the plugin's table has an ORM whitelist, register it in `boot()`.
+
+## Payment plugins
+
+`"type": "payment"`. The class implements `App\Payment\Contracts\PaymentPluginInterface`:
+
+- `gateways(PaymentSettingsInterface $settings): array` returns objects implementing `App\Payment\PaymentGatewayInterface`.
+- `langPath(): ?string`.
+
+A gateway provides `code()` (unique, `[a-z0-9_]`, 2 to 40 characters), `labelKey()`, `isOnline()`, `settingsFields()` (the core renders and stores them and encrypts secrets), `isAvailable($currency)`, `formOrigins()`, `initiate($request)` and `parseNotification($rawBody, $post, $headers)`.
+
+Flow: the order is placed as awaiting payment, the core calls `initiate()` and sends the buyer to the gateway. The gateway reports the result by webhook (`POST /payment/webhook/{gateway}`). `parseNotification()` must verify the signature and throw `InvalidNotificationException` on a bad one (the core answers 400) or `IgnoredNotificationException` for an irrelevant event (the core answers 200). The return page shows what the database says, never what the URL says. Optional abilities are separate interfaces (`RefundableInterface`, `StatusCheckInterface`).
+
+If a gateway code already exists, the plugin cannot be enabled.
+
+## Delivery plugins
+
+`"type": "delivery"`. The class implements `App\Delivery\Contracts\CarrierPluginInterface`:
+
+- `carriers(CarrierSettingsInterface $settings): array` returns objects implementing `App\Delivery\Contracts\CarrierInterface`.
+- `langPath(): ?string`.
+
+A carrier provides `code()`, `labelKey()`, `countries()` (ISO codes, empty for any), `settingsFields()`, `destinationFields()` (what the buyer must enter), `normalizeDestination($input)` (validate and drop unknown keys), `quote($request)`, `createsShipments()` and `createShipment($request)`. `createShipment()` runs in a background job, must be idempotent, and throws `TemporaryCarrierException` to retry later or `PermanentCarrierException` to stop.
+
+## Installing and updating
+
+In the admin panel, **Plugins** lists plugins, lets the administrator upload a ZIP, enable, disable and delete. A plugin must be disabled before it is deleted.
+
+An archive has `plugin.json` and `plugin.php` in its root, or inside one top-level folder. The installer:
+
+- accepts only listed file types (php, json, twig, css, js, images, svg, ico, md, txt, html, sql, xml, yml, yaml, fonts, plus `LICENSE`, `README`, `CHANGELOG`, `NOTICE`);
+- refuses unsafe paths and symbolic links;
+- limits the archive to 3000 entries, 50 MB unpacked and depth 12;
+- accepts an update only when the version is **higher** than the installed one;
+- unpacks to a temporary folder and swaps it in.
+
+A plugin contains PHP and runs with the full rights of the shop. **Install plugins only from sources you trust.**
+
+## Rules for plugin authors
+
+- No hard-coded text. Ship `lang/<locale>/messages.php` for every language you support and prefix keys with your slug.
+- Escape all output. Verify the CSRF token on your POST routes (it is checked for every POST by default) and protect admin routes with the `admin` middleware.
+- Use prepared statements, or the ORM, for all SQL.
+- Do not call outside services inside a database transaction.
+- Do not depend on one country: no fixed currency, phone format or address layout.
+- Do not edit core files. Use hooks, slots and the capability interfaces.
+- Add tests (see [Testing](testing.md)).
+- A plugin that fails to load is skipped and logged, so the shop keeps working. Still, keep errors out of `boot()`.

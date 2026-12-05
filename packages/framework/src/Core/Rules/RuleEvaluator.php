@@ -18,8 +18,12 @@ class RuleEvaluator
         return $this->context;
     }
 
-    public function evaluate(array $rule): bool
+    public function evaluate(array $rule, int $depth = 0): bool
     {
+        if (($rule['type'] ?? null) === 'group') {
+            return $this->evaluateGroup($rule, $depth);
+        }
+
         $condition = $rule['condition'] ?? null;
         $operator = $rule['operator'] ?? '==';
         $value = $rule['value'] ?? null;
@@ -31,6 +35,38 @@ class RuleEvaluator
         $actualValue = $this->getValue($condition);
 
         return $this->compare($actualValue, $operator, $value);
+    }
+
+    /**
+     * A nested group: ['type' => 'group', 'operator' => 'AND'|'OR', 'rules' => [...]] (rules may be groups again).
+     * An unknown operator or a nesting deeper than 10 levels is false, so a malformed group never lets anything through.
+     */
+    private function evaluateGroup(array $group, int $depth): bool
+    {
+        $rules = $group['rules'] ?? null;
+        $operator = strtoupper((string) ($group['operator'] ?? 'AND'));
+
+        if (!is_array($rules) || $depth >= 10 || !in_array($operator, ['AND', 'OR'], true)) {
+            return false;
+        }
+
+        if ($rules === []) {
+            return true;
+        }
+
+        foreach ($rules as $rule) {
+            $ok = is_array($rule) && $this->evaluate($rule, $depth + 1);
+
+            if ($operator === 'OR' && $ok) {
+                return true;
+            }
+
+            if ($operator === 'AND' && !$ok) {
+                return false;
+            }
+        }
+
+        return $operator === 'AND';
     }
 
     private function getValue(string $path): mixed

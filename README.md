@@ -6,6 +6,8 @@ Website: https://corecommerce.website
 
 Source code: https://github.com/coordinatescms-ai/corecommerce
 
+Documentation: [docs/](docs/README.md)
+
 ## Features
 
 - Pure PHP 8.1+ with no framework dependencies; all new code uses `declare(strict_types=1)` (older files are converted as they are edited)
@@ -17,7 +19,7 @@ Source code: https://github.com/coordinatescms-ai/corecommerce
 - Plugin and module systems (a module knows the core, the core does not know the module) and themes
 - Rules engine for the checkout process
 - Security: authentication, CSRF protection, admin guard, strict Content-Security-Policy
-- Mail drivers: SMTP, Mailgun, Amazon SES, Sendmail; Redis for cache and queues (optional)
+- Mail: SMTP, a log file for development, and the Brevo and SendGrid HTTP APIs (Mailer module); optional Redis cache
 - Signed updates and a built-in cron scheduler managed from the admin panel
 - Logging
 
@@ -86,7 +88,6 @@ MAIL_FROM_NAME="CoreCommerce"
 
 ```env
 CACHE_DRIVER=redis
-QUEUE_DRIVER=redis
 
 REDIS_HOST=127.0.0.1
 REDIS_PASSWORD=
@@ -131,6 +132,7 @@ project/
 ├── modules/           # Modules
 ├── plugins/           # Plugins
 ├── themes/            # Themes (default, modern)
+├── docs/              # Documentation
 ├── database/          # schema.sql, corecommerce.sql, migrations/
 ├── bin/               # console, release
 ├── scripts/           # Cron scripts and audit tools
