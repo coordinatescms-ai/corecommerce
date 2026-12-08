@@ -53,7 +53,7 @@ class PluginService
             return $this->fail('error_plugin_type_unsupported');
         }
 
-        if ($entry['manifest']['paid'] && ($this->licenses === null || !$this->licenses->allowsRun($slug))) {
+        if ($entry['manifest']['paid'] && ($this->licenses === null || !$this->licenses->allowsRun($slug, $entry['manifest']['license_grace_days']))) {
             return $this->fail('error_plugin_license_required');
         }
 

@@ -127,7 +127,7 @@ class PluginController extends BaseController
                 'compatible' => $entry['compatible'],
                 'supported' => $m !== null && in_array($m['type'], PluginService::SUPPORTED_TYPES, true),
                 'paid' => $m !== null && $m['paid'],
-                'license' => $m !== null && $m['paid'] ? $licenses->info($slug) : null,
+                'license' => $m !== null && $m['paid'] ? $licenses->info($slug, $m['license_grace_days']) : null,
             ];
         }
 

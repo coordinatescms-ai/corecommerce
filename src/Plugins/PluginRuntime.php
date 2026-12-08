@@ -37,7 +37,7 @@ class PluginRuntime
                 continue;
             }
 
-            if ($entry['manifest']['paid'] && $this->licenses !== null && !$this->licenses->allowsRun($slug)) {
+            if ($entry['manifest']['paid'] && $this->licenses !== null && !$this->licenses->allowsRun($slug, $entry['manifest']['license_grace_days'])) {
                 error_log("Plugin \"{$slug}\" is paid and has no valid license for this domain: not loaded.");
                 continue;
             }

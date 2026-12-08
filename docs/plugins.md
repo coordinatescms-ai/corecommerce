@@ -185,13 +185,15 @@ Add to `plugin.json`:
 "released_at": "2026-12-04"
 ```
 
+Optional: `"license_grace_days": 14` (1 to 365) gives the plugin a grace period after the term, see point 5.
+
 How it works:
 
 1. The administrator opens **Plugins**, finds the plugin (it is marked **Paid**) and enters the license key. The key is sent once, with the plugin slug and the domain of the shop (from `APP_URL`, lower case, without `www.`), to the license server. The key is not stored.
 2. The license server checks the key with the seller's platform and answers with a **token** signed with Ed25519. The token names the plugin, the domain and the date until which updates are included. The shop verifies the signature offline against the public keys it trusts (`App\Licensing\LicenseKeys`: the built-in key plus `licenses.trusted_keys` in `config.php`). The license keys are separate from the update keys.
 3. A paid plugin can be switched on only while the shop holds a valid token for it. The Enable button stays disabled until then.
 4. A token is valid for one domain only. If the shop database is copied to another domain, the plugin is not loaded there (a line is written to the error log).
-5. **After the term the plugin keeps working.** Payments of a shop must not stop on a date. What ends is updates: a new version can be installed only if its `released_at` is not later than the `updates_until` date of the token. To get newer versions the administrator enters a new key.
+5. **After the term.** By default the plugin keeps working: payments of a shop must not stop on a date. What ends is updates: a new version can be installed only if its `released_at` is not later than the `updates_until` date of the token. To get newer versions the administrator enters a new key. A plugin can choose a stricter rule with `license_grace_days` in `plugin.json`: after the term it keeps working for that many days, the license card on the **Plugins** page shows a warning with the last day, and when the days are over the plugin is not loaded (a line is written to the error log) and the Enable button stays disabled until a new key is entered. A version released after the term still cannot be installed during the grace days.
 
 The license server is not part of the shop: the address is `licenses.server_url` in `config.php`. A key can belong to one domain. A seller frees it for a new domain with the reset tool of the license server.
 

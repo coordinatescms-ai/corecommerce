@@ -5,7 +5,8 @@ namespace App\Plugins;
 /**
  * Reads and validates plugin.json — the passport of a plugin:
  *   slug (= folder name), name, version, requires_core, author, author_url, description, type, settings_url,
- *   and for paid plugins: paid (true) and released_at (YYYY-MM-DD, the day this version was released; see App\Licensing).
+ *   and for paid plugins: paid (true), released_at (YYYY-MM-DD, the day this version was released) and optionally
+ *   license_grace_days (1-365: days the plugin keeps working after its license term; without it the plugin never stops; see App\Licensing).
  * `name` and `description` are a string or an object per locale: {"uk": "...", "en": "..."}.
  */
 final class ManifestReader
@@ -42,6 +43,7 @@ final class ManifestReader
         $settingsUrl = $data['settings_url'] ?? '';
         $paid = $data['paid'] ?? false;
         $releasedAt = $data['released_at'] ?? '';
+        $graceDays = $data['license_grace_days'] ?? null;
 
         $checks = [
             'name' => $name !== null,
@@ -53,6 +55,7 @@ final class ManifestReader
             'type' => is_string($type) && in_array($type, self::TYPES, true),
             'settings_url' => $settingsUrl === '' || (is_string($settingsUrl) && self::isAdminPath($settingsUrl)),
             'paid' => is_bool($paid),
+            'license_grace_days' => $graceDays === null || ($paid === true && is_int($graceDays) && $graceDays >= 1 && $graceDays <= 365),
             'released_at' => $paid === true ? \App\Licensing\LicenseToken::isDate($releasedAt) : $releasedAt === '' || \App\Licensing\LicenseToken::isDate($releasedAt),
         ];
 
@@ -67,6 +70,7 @@ final class ManifestReader
                 'slug' => $slug, 'name' => $name, 'version' => $version, 'requires_core' => $requires, 'author' => $author,
                 'author_url' => $authorUrl, 'description' => $description, 'type' => $type, 'settings_url' => $settingsUrl,
                 'paid' => $paid === true, 'released_at' => (string) $releasedAt,
+                'license_grace_days' => $graceDays,
             ],
             'error' => null,
             'params' => [],

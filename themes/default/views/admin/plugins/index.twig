@@ -69,8 +69,8 @@
                 {% if plugin.paid %}
                 <div class="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3">
                     <p class="text-sm font-medium text-slate-800">{{ translator.trans('plugins_license_title') }}</p>
-                    <p class="mt-1 text-sm {{ plugin.license.state == 'none' ? 'text-amber-700' : (plugin.license.state == 'expired' ? 'text-slate-600' : 'text-green-700') }}">
-                        {{ translator.trans('plugins_license_' ~ plugin.license.state, {date: plugin.license.updates_until}) }}
+                    <p class="mt-1 text-sm {{ plugin.license.state == 'active' ? 'text-green-700' : (plugin.license.state == 'ended' ? 'text-slate-600' : (plugin.license.state == 'stopped' ? 'text-red-700 font-medium' : 'text-amber-700' ~ (plugin.license.state == 'grace' ? ' font-medium' : ''))) }}">
+                        {{ translator.trans('plugins_license_' ~ plugin.license.state, {date: plugin.license.updates_until, until: plugin.license.grace_until}) }}
                     </p>
                     <form method="POST" action="/admin/plugins/{{ plugin.slug }}/license" novalidate class="mt-2 flex flex-col sm:flex-row gap-2">
                         {{ csrf.field()|raw }}
@@ -92,7 +92,7 @@
                     <form method="POST" action="/admin/plugins/{{ plugin.slug }}/disable">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_secondary }}">{{ translator.trans('plugins_disable') }}</button></form>
                     {% if plugin.settings_url %}<a href="{{ plugin.settings_url }}" class="{{ btn_secondary }}">{{ translator.trans('plugins_settings') }}</a>{% endif %}
                     {% elseif plugin.valid %}
-                    <form method="POST" action="/admin/plugins/{{ plugin.slug }}/enable">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_primary }}"{% if not plugin.compatible or not plugin.supported or (plugin.paid and plugin.license.state == 'none') %} disabled aria-disabled="true"{% endif %}>{{ translator.trans('plugins_enable') }}</button></form>
+                    <form method="POST" action="/admin/plugins/{{ plugin.slug }}/enable">{{ csrf.field()|raw }}<button type="submit" class="{{ btn_primary }}"{% if not plugin.compatible or not plugin.supported or (plugin.paid and plugin.license.state in ['none', 'stopped']) %} disabled aria-disabled="true"{% endif %}>{{ translator.trans('plugins_enable') }}</button></form>
                     {% endif %}
                     {% if not plugin.enabled %}
                     <form method="POST" action="/admin/plugins/{{ plugin.slug }}/delete" data-confirm="{{ translator.trans('confirm_delete_plugin', {name: plugin.name}) }}">

@@ -9,11 +9,14 @@ use App\Services\SettingsService;
 /**
  * Licenses of paid plugins.
  *
- * The rules (one year of updates, then the plugin keeps working):
+ * The rules (one year of updates; what happens after depends on the plugin):
  *  - A paid plugin can be switched on only when the shop holds a valid token for it: signed by the license server, for this
  *    product and for THIS domain.
- *  - The token says until which date updates are included. After that date the plugin keeps working, but a version released
- *    later cannot be installed until a new key is activated.
+ *  - The token says until which date updates are included. By default the plugin then keeps working, but a version released
+ *    later cannot be installed until a new key is activated (state "ended").
+ *  - A plugin may ask for a grace period in plugin.json (license_grace_days, for example 14): after the date it keeps working
+ *    for that many days (state "grace", the administrator is told), then it is not loaded until a new key is activated
+ *    (state "stopped"). In the grace period a version released after the date still cannot be installed.
  *  - The key itself is used once, to get the token, and is not kept.
  */
 class LicenseService
@@ -81,11 +84,15 @@ class LicenseService
     }
 
     /**
-     * @return array{state:string,updates_until:?string,domain:?string}  state: none (no valid token), active (updates included), expired (works, no new versions)
+     * @param ?int $graceDays license_grace_days of the plugin; null = the plugin never stops
+     * @return array{state:string,updates_until:?string,domain:?string,grace_until:?string}
+     *         state: none (no valid token), active (term not over), ended (term over: works, no new versions; no grace period set),
+     *         grace (term over, grace period running: works, no new versions), stopped (grace is over: the plugin does not run).
+     *         grace_until is the last day the plugin runs without a new key (null without a grace period).
      */
-    public function info(string $slug): array
+    public function info(string $slug, ?int $graceDays = null): array
     {
-        $none = ['state' => 'none', 'updates_until' => null, 'domain' => null];
+        $none = ['state' => 'none', 'updates_until' => null, 'domain' => null, 'grace_until' => null];
 
         if (!$this->validSlug($slug)) {
             return $none;
@@ -103,13 +110,24 @@ class LicenseService
             return $none;
         }
 
-        return ['state' => $data['updates_until'] >= $this->today() ? 'active' : 'expired', 'updates_until' => $data['updates_until'], 'domain' => $data['domain']];
+        $today = $this->today();
+        $graceUntil = $graceDays !== null && $graceDays > 0 ? gmdate('Y-m-d', (int) strtotime($data['updates_until'] . ' 00:00:00 UTC') + $graceDays * 86400) : null;
+
+        if ($data['updates_until'] >= $today) {
+            $state = 'active';
+        } elseif ($graceUntil === null) {
+            $state = 'ended';
+        } else {
+            $state = $graceUntil >= $today ? 'grace' : 'stopped';
+        }
+
+        return ['state' => $state, 'updates_until' => $data['updates_until'], 'domain' => $data['domain'], 'grace_until' => $graceUntil];
     }
 
-    /** May the plugin run? Yes as soon as a valid token exists, also after the year of updates is over. */
-    public function allowsRun(string $slug): bool
+    /** May the plugin run? Yes with a valid token, also after the term, unless the plugin has a grace period and it is over. */
+    public function allowsRun(string $slug, ?int $graceDays = null): bool
     {
-        return $this->info($slug)['state'] !== 'none';
+        return !in_array($this->info($slug, $graceDays)['state'], ['none', 'stopped'], true);
     }
 
     /** May a version released on this date (YYYY-MM-DD) be installed? */
