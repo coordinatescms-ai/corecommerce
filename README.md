@@ -2,7 +2,7 @@
 
 A lightweight, fast, open-source framework written in pure PHP for building scalable, multilingual, multi-currency online shops without unnecessary dependencies.
 
-Website: https://corecommerce.website
+Website: https://corecommerce.website — runs on the very same kernel
 
 Source code: https://github.com/coordinatescms-ai/corecommerce
 
