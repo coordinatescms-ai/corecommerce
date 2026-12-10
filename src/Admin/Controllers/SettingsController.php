@@ -8,6 +8,7 @@ use App\Services\MailSettingsService;
 use App\Services\CurrencyService;
 use App\Services\CurrencySwitchService;
 use App\Services\GeneralSettingsService;
+use App\Services\LanguagePackInstaller;
 use App\Services\LocalizationSettingsService;
 use App\Services\SeoSettingsService;
 use App\Support\MeasureUnits;
@@ -58,6 +59,71 @@ class SettingsController extends BaseController
 
         Flash::add('success', 'flash_localization_saved');
         $this->redirect('/admin/settings/general#general-localization');
+    }
+
+    public function uploadLanguagePack()
+    {
+        $file = $this->request()->files->get('language_pack');
+        $error = null;
+
+        if (!is_array($file) || !isset($file['error']) || is_array($file['error']) || $file['error'] === UPLOAD_ERR_NO_FILE) {
+            $error = ['error_language_pack_missing', []];
+        } elseif ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE || (int) $file['size'] > LanguagePackInstaller::MAX_UPLOAD) {
+            $error = ['error_language_pack_size', ['size' => (int) (LanguagePackInstaller::MAX_UPLOAD / 1048576)]];
+        } elseif ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name'])) {
+            $error = ['error_language_pack_failed', []];
+        } elseif (strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION)) !== 'zip') {
+            $error = ['error_language_pack_zip_invalid', []];
+        }
+
+        if ($error === null) {
+            $result = $this->languagePacks()->install((string) $file['tmp_name']);
+
+            if ($result['ok']) {
+                Flash::add('success', $result['updated'] ? 'flash_language_pack_updated' : 'flash_language_pack_installed');
+                $this->redirect('/admin/settings/general#general-localization');
+
+                return;
+            }
+
+            $error = [(string) $result['error'], $result['params']];
+        }
+
+        http_response_code(422);
+        $this->generalPage($this->generalSettings()->formValues(), [], [], null, [], ['language_pack' => ['key' => $error[0], 'params' => $error[1]]]);
+    }
+
+    public function deleteLanguagePack($code)
+    {
+        $code = (string) $code;
+        $settings = $this->make(LocalizationSettingsService::class)->formValues();
+        $inUse = in_array($code, (array) ($settings['locales'] ?? []), true) || $code === ($settings['default_locale'] ?? '');
+
+        if ($inUse) {
+            http_response_code(422);
+            $this->generalPage($this->generalSettings()->formValues(), [], [], null, [], ['language_pack' => ['key' => 'error_language_pack_in_use', 'params' => []]]);
+
+            return;
+        }
+
+        $result = $this->languagePacks()->remove($code);
+
+        if (!$result['ok']) {
+            http_response_code(422);
+            $this->generalPage($this->generalSettings()->formValues(), [], [], null, [], ['language_pack' => ['key' => (string) $result['error'], 'params' => $result['params']]]);
+
+            return;
+        }
+
+        Flash::add('success', 'flash_language_pack_deleted');
+        $this->redirect('/admin/settings/general#general-localization');
+    }
+
+    private function languagePacks(): LanguagePackInstaller
+    {
+        $configured = (array) \CoreCommerce\Core\Application::getInstance()->getConfig('i18n.locales');
+
+        return new LanguagePackInstaller(BASE_PATH, array_map('strval', array_keys($configured)), STORAGE_PATH . DIRECTORY_SEPARATOR . 'tmp');
     }
 
     public function saveContacts()
@@ -156,6 +222,18 @@ class SettingsController extends BaseController
         $this->redirect('/admin/settings/general');
     }
 
+    /** @return list<array{code: string, label: string}> the languages added as packs, which can be deleted */
+    private function languagePackList($locales): array
+    {
+        $list = [];
+
+        foreach ($this->languagePacks()->installed() as $code => $settings) {
+            $list[] = ['code' => (string) $code, 'label' => $locales->getLocaleFlag((string) $code) . ' ' . $locales->getLocaleNativeName((string) $code)];
+        }
+
+        return $list;
+    }
+
     private function generalPage(array $values, array $errors = [], array $params = [], ?array $switch = null, array $switchErrors = [], array $failed = []): void
     {
         $translator = $this->make('translator');
@@ -206,6 +284,10 @@ class SettingsController extends BaseController
             'loc_values' => $failed['localization']['values'] ?? $localization->formValues(),
             'loc_errors' => $failed['localization']['errors'] ?? [],
             'locale_options' => $localeOptions,
+            'language_packs' => $this->languagePackList($locales),
+            'pack_error' => $failed['language_pack'] ?? null,
+            'zip_available' => class_exists(\ZipArchive::class),
+            'pack_max_mb' => (int) (LanguagePackInstaller::MAX_UPLOAD / 1048576),
             'timezone_options' => $zones,
             'weight_options' => $unitOptions(MeasureUnits::WEIGHT),
             'dimension_options' => $unitOptions(MeasureUnits::DIMENSION),

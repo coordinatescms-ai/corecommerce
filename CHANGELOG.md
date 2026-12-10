@@ -13,6 +13,9 @@ First public release.
 - Catalog: categories, brands, products with attributes, option variants (SKU, stock, price deltas), faceted filters, search, comparison, wishlist.
 - Checkout driven by a rules engine; delivery and payment methods; tax classes; multi-currency prices; partial refunds.
 - Multilingual storefront and admin panel (English, Ukrainian, German); no hardcoded texts, everything lives in translation files.
+- Languages are folders (`src/lang/<code>/`): a language pack is unpacked, with no entry in `config.php`; a text missing in a language is shown in English.
+- Language packs can be uploaded as a ZIP in Settings, General, Localization; the archive is checked (plain translation files only) before anything is written.
+- Paid plugins: license term of one year of updates, optional grace period (`license_grace_days`) after which the plugin stops until a new key is entered.
 - Twig templates with a precompiled Tailwind CSS build (no Node.js needed to run the shop), theme system (`default`, `modern`), strict Content-Security-Policy with nonces.
 - Security: authentication, CSRF protection, admin guard, login monitoring, rate limiting, secrets encrypted with a key derived from `APP_KEY`.
 - Plugin and module system (a module knows the core, the core does not know the module).

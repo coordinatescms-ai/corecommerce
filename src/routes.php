@@ -141,6 +141,8 @@ RouteLoader::group(['prefix' => '/admin', 'middleware' => ['admin']], function (
     RouteLoader::get('/settings/general', 'App\Admin\Controllers\SettingsController@general');
     RouteLoader::post('/settings/general', 'App\Admin\Controllers\SettingsController@saveGeneral');
     RouteLoader::post('/settings/general/localization', 'App\Admin\Controllers\SettingsController@saveLocalization');
+    RouteLoader::post('/settings/general/localization/pack', 'App\Admin\Controllers\SettingsController@uploadLanguagePack');
+    RouteLoader::post('/settings/general/localization/pack/{code}/delete', 'App\Admin\Controllers\SettingsController@deleteLanguagePack');
     RouteLoader::post('/settings/general/mail', 'App\Admin\Controllers\SettingsController@saveMail');
     RouteLoader::post('/settings/general/social', 'App\Admin\Controllers\SettingsController@saveSocial');
     RouteLoader::post('/settings/general/seo', 'App\Admin\Controllers\SettingsController@saveSeo');

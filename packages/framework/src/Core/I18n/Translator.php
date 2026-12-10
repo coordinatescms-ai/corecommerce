@@ -6,6 +6,9 @@ namespace CoreCommerce\Core\I18n;
 
 class Translator
 {
+    /** The language that has every text; used when the chosen language lacks one. */
+    private const FALLBACK_LOCALE = 'en';
+
     private string $locale;
     private string $translationsPath;
     private array $translations = [];
@@ -45,6 +48,11 @@ class Translator
     {
         $locale = $locale ?? $this->locale;
         $line = $this->getLine($key, $locale);
+
+        // A text that a language does not have yet (a newer core, an older language pack) is shown in English, not as a raw key.
+        if ($line === null && $locale !== self::FALLBACK_LOCALE) {
+            $line = $this->getLine($key, self::FALLBACK_LOCALE);
+        }
 
         if ($line === null) {
             return $key;

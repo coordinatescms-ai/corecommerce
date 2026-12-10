@@ -207,6 +207,41 @@
                 </div>
                 <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
             </form>
+            <div class="border-t border-slate-200 p-5" id="general-language-packs">
+                <h3 class="text-base font-semibold text-slate-900 mb-1">{{ translator.trans('localization_packs_title') }}</h3>
+                <p class="text-xs text-slate-500 mb-4">{{ translator.trans('localization_packs_intro') }}</p>
+                {% if pack_error %}<p class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ translator.trans(pack_error.key, pack_error.params) }}</p>{% endif %}
+                {% if zip_available %}
+                <form method="POST" action="/admin/settings/general/localization/pack" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3 mb-5">
+                    {{ csrf.field()|raw }}
+                    <div>
+                        <label for="language_pack" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans('localization_pack_file') }}</label>
+                        <input type="file" id="language_pack" name="language_pack" accept=".zip,application/zip" class="block text-sm text-slate-700">
+                        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('localization_pack_hint', {size: pack_max_mb}) }}</p>
+                    </div>
+                    <button type="submit" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('localization_pack_upload') }}</button>
+                </form>
+                {% else %}
+                <p class="mb-5 text-sm text-amber-800">{{ translator.trans('error_plugin_zip_unavailable') }}</p>
+                {% endif %}
+                <h4 class="text-sm font-medium text-slate-700 mb-2">{{ translator.trans('localization_packs_installed') }}</h4>
+                {% if language_packs is empty %}
+                <p class="text-sm text-slate-500">{{ translator.trans('localization_packs_none') }}</p>
+                {% else %}
+                <ul class="divide-y divide-slate-200 rounded-md border border-slate-200">
+                    {% for pack in language_packs %}
+                    <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm text-slate-800">
+                        <span>{{ pack.label }} <span class="text-slate-500">({{ pack.code }})</span></span>
+                        <form method="POST" action="/admin/settings/general/localization/pack/{{ pack.code }}/delete" data-confirm-submit="{{ translator.trans('localization_pack_delete_confirm', {name: pack.label}) }}">
+                            {{ csrf.field()|raw }}
+                            <button type="submit" class="text-sm text-red-700 hover:underline">{{ translator.trans('localization_pack_delete') }}</button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                <p class="mt-2 text-xs text-slate-500">{{ translator.trans('localization_pack_delete_hint') }}</p>
+                {% endif %}
+            </div>
         </section>
 
         <section class="bg-white rounded-lg border border-slate-200 shadow-sm" id="general-contacts" aria-labelledby="general-contacts-title">

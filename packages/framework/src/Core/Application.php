@@ -10,6 +10,7 @@ use CoreCommerce\Core\View\TwigEngine;
 use CoreCommerce\Core\View\TemplateEngine;
 use CoreCommerce\Core\I18n\Translator;
 use CoreCommerce\Core\I18n\LocaleManager;
+use CoreCommerce\Core\I18n\LocalePacks;
 use CoreCommerce\Core\Security\Auth;
 use CoreCommerce\Core\Security\CsrfProtection;
 use CoreCommerce\Core\Security\AdminGuard;
@@ -84,6 +85,8 @@ class Application
 
         $this->container->singleton(LocaleManager::class, function () {
             $localeConfig = $this->config['i18n']['locales'] ?? [];
+            // languages installed as folders (src/lang/<code>/) need no entry in config.php; config.php wins
+            $localeConfig = LocalePacks::merge($localeConfig, SRC_PATH . DIRECTORY_SEPARATOR . 'lang');
             $manager = new LocaleManager(
                 $this->config['app']['locale'],
                 array_keys($localeConfig)

@@ -22,6 +22,8 @@ $plain = [
     'tests/Licensing/license.php',
     'tests/Licensing/plugin_updates.php',
     'tests/Http/local_url.php',
+    'tests/I18n/locale_packs.php',
+    'tests/I18n/language_pack_installer.php',
     'tests/Security/client_ip.php',
     'tests/Security/sanitizers.php',
     'tests/Support/catalog_filters_cache.php',
