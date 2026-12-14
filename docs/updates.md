@@ -53,6 +53,20 @@ php bin/console update:rollback    # put the old files back
 
 If an update is interrupted by a crash, `update.lock` stays and says how far it got; it is never removed automatically.
 
+## For developers who work with a fork
+
+The button in the admin panel is for shop owners who install CoreCommerce from the release archive. If you keep your shop in a fork of the repository, update it with git instead and do not use the button, because it replaces core files from a package and that would go against your git history.
+
+```bash
+git remote add upstream https://github.com/coordinatescms-ai/corecommerce.git   # once
+git fetch upstream --tags
+git merge v1.0.1                      # the version you want
+composer install --no-dev --optimize-autoloader
+php bin/console migrate               # runs the new database migrations
+```
+
+Keep your own changes in `plugins/`, `modules/` and your own theme folder. A merge conflict appears only when you edited the same core file as the new version did, so the less you change in `src/`, the easier every update is.
+
 ## Publishing an update (for the maintainer)
 
 A shop owner never needs this. Run it on a machine that holds the private key.
