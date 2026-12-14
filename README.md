@@ -23,6 +23,27 @@ Documentation: [docs/](docs/README.md)
 - Signed updates and a built-in cron scheduler managed from the admin panel
 - Logging
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="docs/images/storefront.png">
+        <img src="docs/images/storefront.png" alt="CoreCommerce Storefront" width="100%" />
+      </a>
+      <br />
+      <sub><b>Storefront</b> — Clean responsive storefront with multi-language & multi-currency support</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="docs/images/admin.png">
+        <img src="docs/images/admin.png" alt="CoreCommerce Admin Panel" width="100%" />
+      </a>
+      <br />
+      <sub><b>Admin Panel</b> — Built-in management for orders, catalog, plugins, and cron tasks</sub>
+    </td>
+  </tr>
+</table>
+
 ## Requirements
 
 - PHP 8.1 or newer with the extensions `pdo_mysql`, `mbstring`, `json`, `gd` (with WebP support), `curl`, `zip`, `sodium` and `openssl`
