@@ -6,6 +6,8 @@ Website: https://corecommerce.website — runs on the very same kernel
 
 Source code: https://github.com/coordinatescms-ai/corecommerce
 
+Recommended plugins: https://corecommerce.website/categories/plugins
+
 Documentation: [docs/](docs/README.md)
 
 ## Features
