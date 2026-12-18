@@ -1,0 +1,197 @@
+{# Product import from a CSV file: the block under the search of the products page. All texts come from the language files. #}
+{% set pi_i18n = {
+    checking: translator.trans('import_checking', {done: ':done', total: ':total'}),
+    importing: translator.trans('import_importing', {done: ':done', total: ':total'}),
+    checked: translator.trans('import_checked', {total: ':total', created: ':created', updated: ':updated', skipped: ':skipped', failed: ':failed'}),
+    finished: translator.trans('import_finished', {created: ':created', updated: ':updated', skipped: ':skipped', failed: ':failed'}),
+    paused: translator.trans('import_paused', {done: ':done', total: ':total'}),
+    warnings: translator.trans('import_warnings_count', {count: ':count'}),
+    duplicates: translator.trans('import_note_duplicates', {count: ':count', examples: ':examples'}),
+    ignored: translator.trans('import_note_ignored', {columns: ':columns'}),
+    brands: translator.trans('import_note_brands', {count: ':count', names: ':names'}),
+    images: translator.trans('import_note_images', {count: ':count'}),
+    photos_progress: translator.trans('import_photos_progress', {done: ':done', total: ':total'}),
+    photos_paused: translator.trans('import_photos_paused', {done: ':done', total: ':total'}),
+    photos_result: translator.trans('import_photos_result', {added: ':added', skipped: ':skipped', failed: ':failed'}),
+    encoding: translator.trans('import_note_encoding', {encoding: ':encoding'}),
+    confirm: translator.trans('import_confirm', {created: ':created', updated: ':updated'}),
+    discard_confirm: translator.trans('import_discard_confirm'),
+    issue_line: translator.trans('import_issue_line', {line: ':line'}),
+    generic_error: translator.trans('import_error_generic'),
+    too_large: translator.trans('import_error_file_size', {size: ':size'}),
+    no_file: translator.trans('import_error_file_missing')
+} %}
+<details id="product-import" class="mb-4 rounded-lg border border-slate-200 bg-white shadow-sm" data-i18n="{{ pi_i18n|json_encode }}" data-max-mb="8">
+    <summary class="cursor-pointer select-none px-4 py-3 text-sm font-medium text-slate-700">{{ translator.trans('import_title') }}</summary>
+    <div class="border-t border-slate-200 p-4">
+        <div class="mb-4 text-sm text-slate-600 space-y-1">
+            <p><span class="font-medium text-slate-800">{{ translator.trans('import_required_label') }}</span> {{ translator.trans('import_required_text') }}</p>
+            <p><span class="font-medium text-slate-800">{{ translator.trans('import_optional_label') }}</span> {{ translator.trans('import_optional_text') }}</p>
+            <p>{{ translator.trans('import_rules_text') }}</p>
+            <p><a href="/admin/products/import/template" class="text-blue-600 hover:underline">{{ translator.trans('import_template_link') }}</a></p>
+        </div>
+
+        <div data-pi-alert class="mb-3 hidden rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert"></div>
+
+        <form data-pi-form class="flex flex-col sm:flex-row gap-2 sm:max-w-xl" novalidate>
+            {{ csrf.field()|raw }}
+            <label for="import_file" class="sr-only">{{ translator.trans('import_file_label') }}</label>
+            <input id="import_file" name="import_file" type="file" accept=".csv,.txt,.tsv,text/csv" class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900">
+            <button type="submit" data-pi-check class="rounded-md border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('import_check_button') }}</button>
+        </form>
+
+        <div data-pi-panel class="mt-4 hidden">
+            <p data-pi-title class="text-sm font-medium text-slate-900"></p>
+            <div class="mt-2 h-2 w-full overflow-hidden rounded bg-slate-200"><div data-pi-bar class="h-2 bg-blue-600" style="width:0%"></div></div>
+            <p data-pi-result class="mt-3 text-sm text-slate-700"></p>
+            <ul data-pi-notes class="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600"></ul>
+            <div data-pi-issues class="mt-3 hidden">
+                <p class="text-sm font-medium text-slate-900">{{ translator.trans('import_issues_title') }}</p>
+                <ul data-pi-issue-list class="mt-1 max-h-56 overflow-y-auto space-y-1 text-sm text-slate-700"></ul>
+                <a data-pi-report href="#" class="mt-2 inline-block text-sm text-blue-600 hover:underline">{{ translator.trans('import_report_link') }}</a>
+            </div>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button type="button" data-pi-start class="hidden rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('import_start_button') }}</button>
+                <button type="button" data-pi-continue class="hidden rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ translator.trans('import_continue_button') }}</button>
+                <button type="button" data-pi-discard class="hidden rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('import_discard_button') }}</button>
+            </div>
+        </div>
+    </div>
+</details>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var root = document.getElementById('product-import');
+    if (!root) return;
+    var t = JSON.parse(root.dataset.i18n), maxMb = parseInt(root.dataset.maxMb, 10);
+    var form = root.querySelector('[data-pi-form]'), token = form.querySelector('input[name="csrf_token"]');
+    var q = function (s) { return root.querySelector(s); };
+    var panel = q('[data-pi-panel]'), alertBox = q('[data-pi-alert]'), bar = q('[data-pi-bar]');
+    var btnStart = q('[data-pi-start]'), btnContinue = q('[data-pi-continue]'), btnDiscard = q('[data-pi-discard]'), checkBtn = q('[data-pi-check]');
+    var current = null, running = false, failures = 0;
+
+    var fill = function (text, map) { return text.replace(/:(\w+)/g, function (m, k) { return map && map[k] !== undefined ? map[k] : m; }); };
+    var show = function (el, on) { el.classList.toggle('hidden', !on); };
+    var fail = function (message) { alertBox.textContent = message; show(alertBox, true); };
+    var post = function (url, body) {
+        return fetch(url, { method: 'POST', headers: { 'X-CSRF-Token': token ? token.value : '', 'Accept': 'application/json' }, body: body || null, credentials: 'same-origin' })
+            .then(function (r) {
+                if (r.status === 413) { return { ok: false, message: fill(t.too_large, { size: maxMb }) }; }
+                return r.json().catch(function () { return { ok: false, message: t.generic_error }; });
+            });
+    };
+    var get = function (url) { return fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' }).then(function (r) { return r.json(); }); };
+
+    var render = function (imp) {
+        current = imp;
+        show(panel, true);
+        var ph = imp.photos || { total: 0, pending: 0, done: 0, skipped: 0, failed: 0 };
+        var photoStage = imp.mode === 'import' && imp.phase === 'images' && imp.active;
+        var photosDone = ph.total - ph.pending;
+        var pct = photoStage ? (ph.total > 0 ? Math.round(photosDone * 100 / ph.total) : 0) : (imp.total > 0 ? Math.round(imp.processed * 100 / imp.total) : 0);
+        bar.style.width = pct + '%';
+        var counts = { done: imp.processed, total: imp.total, created: imp.created, updated: imp.updated, skipped: imp.skipped, failed: imp.failed };
+        var notes = [];
+        var title = imp.name, result = '';
+        if (imp.status === 'done' && imp.mode === 'preview') { result = fill(t.checked, counts); }
+        else if (imp.status === 'done') { result = fill(t.finished, counts); }
+        else if (imp.status === 'cancelled') { result = ''; }
+        else if (photoStage && running) { result = fill(t.photos_progress, { done: photosDone, total: ph.total }); }
+        else if (photoStage) { result = fill(t.photos_paused, { done: photosDone, total: ph.total }); }
+        else if (running) { result = fill(imp.mode === 'preview' ? t.checking : t.importing, counts); }
+        else { result = fill(t.paused, counts); }
+        if (imp.mode === 'import' && ph.total > 0 && imp.status === 'done') { result += ' ' + fill(t.photos_result, { added: ph.done, skipped: ph.skipped, failed: ph.failed }); }
+        if (imp.error_message) { result += ' ' + imp.error_message; }
+        q('[data-pi-title]').textContent = title + (imp.mode === 'import' ? '' : '');
+        q('[data-pi-result]').textContent = result;
+
+        if (imp.warnings > 0) notes.push(fill(t.warnings, { count: imp.warnings }));
+        if (imp.duplicates > 0) notes.push(fill(t.duplicates, { count: imp.duplicates, examples: imp.duplicate_examples.join(', ') }));
+        if (imp.ignored_columns.length) notes.push(fill(t.ignored, { columns: imp.ignored_columns.join(', ') }));
+        if (imp.new_brands_count > 0) notes.push(fill(t.brands, { count: imp.new_brands_count, names: imp.new_brands.join(', ') }));
+        if (imp.images_rows > 0) notes.push(fill(t.images, { count: imp.images_rows }));
+        if (imp.encoding && imp.encoding !== 'UTF-8') notes.push(fill(t.encoding, { encoding: imp.encoding }));
+        var list = q('[data-pi-notes]'); list.textContent = '';
+        notes.forEach(function (n) { var li = document.createElement('li'); li.textContent = n; list.appendChild(li); });
+
+        show(btnStart, imp.checked && !running);
+        show(btnContinue, imp.active && !running);
+        show(btnDiscard, (imp.active || imp.checked) && !running);
+        show(checkBtn, !running);
+        if (!imp.active && !imp.checked) { show(btnDiscard, false); }
+        loadIssues(imp);
+    };
+
+    var loadIssues = function (imp) {
+        var box = q('[data-pi-issues]');
+        var photosFailed = imp.photos ? imp.photos.failed : 0;
+        if (imp.active || (imp.failed === 0 && imp.warnings === 0 && photosFailed === 0)) { show(box, false); return; }
+        get('/admin/products/import/' + imp.id + '/issues').then(function (d) {
+            if (!d.ok || !d.issues.length) { show(box, false); return; }
+            var ul = q('[data-pi-issue-list]'); ul.textContent = '';
+            d.issues.forEach(function (i) {
+                var li = document.createElement('li');
+                li.className = i.level === 'error' ? 'text-red-700' : 'text-amber-700';
+                li.textContent = fill(t.issue_line, { line: i.line }) + (i.sku ? ' · ' + i.sku : '') + (i.column ? ' · ' + i.column : '') + ': ' + i.message;
+                ul.appendChild(li);
+            });
+            q('[data-pi-report]').href = '/admin/products/import/' + imp.id + '/report';
+            show(box, true);
+        });
+    };
+
+    var loop = function () {
+        if (running || !current) return;
+        running = true; failures = 0; show(alertBox, false); render(current);
+        var next = function () {
+            post('/admin/products/import/' + current.id + '/step').then(function (d) {
+                if (!d.ok) {
+                    if (++failures >= 3) { running = false; fail(d.message || t.generic_error); render(current); return; }
+                    setTimeout(next, 2000); return;
+                }
+                failures = 0; current = d.import; render(current);
+                if (d.busy) { setTimeout(next, 1500); return; }
+                if (current.active) { next(); return; }
+                running = false; render(current);
+            }).catch(function () {
+                if (++failures >= 3) { running = false; fail(t.generic_error); render(current); return; }
+                setTimeout(next, 2000);
+            });
+        };
+        next();
+    };
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault(); show(alertBox, false);
+        var input = form.querySelector('input[type=file]');
+        if (!input.files.length) { fail(t.no_file); return; }
+        if (input.files[0].size > maxMb * 1048576) { fail(fill(t.too_large, { size: maxMb })); return; }
+        checkBtn.disabled = true;
+        post('/admin/products/import', new FormData(form)).then(function (d) {
+            checkBtn.disabled = false;
+            if (!d.ok) { fail(d.message || t.generic_error); return; }
+            input.value = ''; current = d.import; loop();
+        }).catch(function () { checkBtn.disabled = false; fail(t.generic_error); });
+    });
+
+    btnStart.addEventListener('click', function () {
+        if (!window.confirm(fill(t.confirm, { created: current.created, updated: current.updated }))) return;
+        post('/admin/products/import/' + current.id + '/start').then(function (d) {
+            if (!d.ok) { fail(d.message || t.generic_error); return; }
+            current = d.import; loop();
+        });
+    });
+    btnContinue.addEventListener('click', loop);
+    btnDiscard.addEventListener('click', function () {
+        if (!window.confirm(t.discard_confirm)) return;
+        post('/admin/products/import/' + current.id + '/discard').then(function (d) {
+            if (!d.ok) { fail(d.message || t.generic_error); return; }
+            current = null; show(panel, false);
+        });
+    });
+
+    get('/admin/products/import/state').then(function (d) {
+        if (!d.ok || !d.open) return;
+        root.open = true; current = d.open; render(current);
+    });
+})();
+</script>

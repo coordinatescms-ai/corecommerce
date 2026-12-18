@@ -4,17 +4,21 @@ This file describes where CoreCommerce is going. It is a direction, not a promis
 
 Want to help or suggest something? Open an issue on GitHub. Security problems: see `SECURITY.md`.
 
+## Released: 1.0.1
+
+- **Product import from CSV with photos.** Create and update products by SKU from a CSV file (prices, stock, categories, brands, dimensions, descriptions) with a dry-run check, a progress bar and a downloadable error report; photos from `https://` addresses or from a folder on the server. See `docs/product-import.md`.
+
 ## Released: 1.0.0
 
 Catalog with attributes and option variants, checkout driven by a rules engine, tax classes and manual tax rates, multi-currency prices, delivery and payment through plugins, warehouse stock, orders and customers (CRM), analytics, cron scheduler, queue, Mailer module (SMTP, Brevo, SendGrid, templates, newsletters), signed one-click updates, themes, plugins and modules, English / Ukrainian / German, language packs added without editing `config.php`.
 
 ## Next version
 
-- **Product import from CSV with photos.** Creating products from a CSV file, including their pictures (from a file column or an address), so a catalog can be loaded in one go.
 - **Translations of everything.** Today product names and descriptions, categories, brands, attributes and attribute values are stored in a single language. They will become translatable per language, like the rest of the shop, and the storefront, search and feeds will use the visitor's language.
 
 ## Next
 
+- **Import and export.** Export of products to CSV in the same format as the import; import of product attributes, option variants and extra categories; an import of photos by a queue worker for very large catalogs.
 - **Updates.** A button in the admin panel to restore the database from the backup that every update makes (today the files are rolled back automatically and the backup is kept for a manual restore). Automated tests for the update installer.
 - **Queue.** A Redis driver for the job queue (the cache already supports Redis).
 - **Delivery.** Converting carrier rates into the shop currency; printing waybills for the customer.

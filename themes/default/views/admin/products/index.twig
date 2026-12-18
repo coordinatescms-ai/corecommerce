@@ -22,6 +22,8 @@
     <button type="submit" class="rounded-md border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('search') }}</button>
 </form>
 
+{% include 'admin/products/_import.twig' %}
+
 <section class="bg-white rounded-lg border border-slate-200 shadow-sm">
     {% if rows is empty %}
     <div class="px-5 py-12 text-center">

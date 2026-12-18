@@ -65,6 +65,15 @@ RouteLoader::group(['prefix' => '/admin', 'middleware' => ['admin']], function (
     RouteLoader::post('/cache/clear', 'App\Admin\Controllers\DashboardController@clearCache');
 
     RouteLoader::get('/products', 'App\Admin\Controllers\ProductController@index');
+    // CSV import: before "/products/{id}", which would read "import" as an id.
+    RouteLoader::get('/products/import/template', 'App\Admin\Controllers\ProductImportController@template');
+    RouteLoader::get('/products/import/state', 'App\Admin\Controllers\ProductImportController@state');
+    RouteLoader::post('/products/import', 'App\Admin\Controllers\ProductImportController@upload');
+    RouteLoader::post('/products/import/{id}/start', 'App\Admin\Controllers\ProductImportController@start');
+    RouteLoader::post('/products/import/{id}/step', 'App\Admin\Controllers\ProductImportController@step');
+    RouteLoader::post('/products/import/{id}/discard', 'App\Admin\Controllers\ProductImportController@discard');
+    RouteLoader::get('/products/import/{id}/issues', 'App\Admin\Controllers\ProductImportController@issues');
+    RouteLoader::get('/products/import/{id}/report', 'App\Admin\Controllers\ProductImportController@issuesDownload');
     RouteLoader::post('/price-bulk/preview', 'App\Admin\Controllers\PriceBulkController@preview');
     RouteLoader::post('/price-bulk/run', 'App\Admin\Controllers\PriceBulkController@run');
     RouteLoader::get('/price-bulk/status', 'App\Admin\Controllers\PriceBulkController@status');

@@ -153,14 +153,21 @@ class ProductService
      * (with quantities), the static attributes and the filter index - all in ONE transaction.
      *
      * @param array $input raw $_POST
+     * @param array{keep_attributes?: bool, validate_only?: bool, brand_pending?: bool} $options for the product import:
+     *        keep_attributes = the static attributes of an existing product are not part of the input: leave them as they are;
+     *        validate_only   = check the input and return without writing anything (the "valid" key tells the result);
+     *        brand_pending   = with validate_only: the brand is not in the dictionary yet and will be created, do not check it
      * @return array{
-     *   product: ?Product, errors: array<string,string>, values: array<string,mixed>,
+     *   product: ?Product, errors: array<string,string>, values: array<string,mixed>, valid?: bool,
      *   attributes: array{active: array<int,true>, values: array<int,mixed>},
      *   options: array{state: array<int,mixed>, rows: array<string,mixed>, row_errors: array<string,array<string,string>>}
      * }
      */
-    public function save(array $input, ?Product $existing = null): array
+    public function save(array $input, ?Product $existing = null, array $options = []): array
     {
+        $keepAttributes = (bool) ($options['keep_attributes'] ?? false);
+        $validateOnly = (bool) ($options['validate_only'] ?? false);
+        $brandPending = $validateOnly && (bool) ($options['brand_pending'] ?? false);
         $errors = [];
         $values = $this->normalize($input);
         $ignoreId = $existing !== null ? (int) $existing->id : null;
@@ -171,7 +178,11 @@ class ProductService
         $this->validateLength($values['meta_title'], self::META_TITLE_MAX, 'meta_title', 'error_meta_title_long', $errors);
         $this->validateLength($values['meta_description'], self::META_DESCRIPTION_MAX, 'meta_description', 'error_meta_description_long', $errors);
         $this->validateCategory($values, $errors);
-        $this->validateBrand($values, $errors);
+
+        if (!$brandPending) {
+            $this->validateBrand($values, $errors);
+        }
+
         $this->validateTaxClass($values, $errors);
 
         $definitions = $this->attributes->definitions();
@@ -212,11 +223,15 @@ class ProductService
             return ['product' => null, 'errors' => $errors, 'values' => $values] + $result;
         }
 
+        if ($validateOnly) {
+            return ['product' => null, 'errors' => [], 'values' => $values, 'valid' => true] + $result;
+        }
+
         $baseCents = Money::cents((string) $pricing['price']);
         $baseOldCents = $pricing['old_price'] !== null ? Money::cents($pricing['old_price']) : null;
 
         try {
-            $product = TransactionManager::transaction(function () use ($existing, $values, $pricing, $shipping, $customs, $definitions, $attributeInput, $optionInput, $combos, $rows, $baseCents, $baseOldCents) {
+            $product = TransactionManager::transaction(function () use ($existing, $values, $pricing, $shipping, $customs, $definitions, $attributeInput, $optionInput, $combos, $rows, $baseCents, $baseOldCents, $keepAttributes) {
                 $product = $existing ?? new Product();
 
                 $product->name = $values['name'];
@@ -250,7 +265,11 @@ class ProductService
                 $productId = (int) $product->id;
 
                 $this->variants->sync($productId, $optionInput['attrs'], $combos, $rows, $baseCents, $baseOldCents);
-                $this->attributes->save($productId, $definitions, $attributeInput['values']);
+
+                if (!$keepAttributes) {
+                    $this->attributes->save($productId, $definitions, $attributeInput['values']);
+                }
+
                 $this->facets->reindex($productId);
 
                 return $product;

@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-18
+
+### Added
+- Product import from CSV (Products page in the admin panel): create and update products by SKU, a dry-run check before anything is written, progress bar, resume after closing the page, downloadable error report, CSV template. Photos from `https://` addresses or from the folder `storage/import_images/`. Documentation: `docs/product-import.md`.
+- Tables `product_imports`, `product_import_issues` and `product_import_images` (migrations `2026_12_17_000001` and `2026_12_17_000002`; also in `database/schema.sql` and `database/corecommerce.sql`).
+- `ProductService::save()` options `validate_only`, `keep_attributes` and `brand_pending`.
+
 ## [1.0.0] - 2026-12-03
 
 First public release.
@@ -26,4 +33,5 @@ First public release.
 - `php bin/console key:generate` creates `APP_KEY`.
 - Test runner `php tests/run_all.php` and a GitHub Actions workflow (syntax check, both SQL files, tests on PHP 8.1 and 8.3).
 
+[1.0.1]: https://github.com/coordinatescms-ai/corecommerce/releases/tag/v1.0.1
 [1.0.0]: https://github.com/coordinatescms-ai/corecommerce/releases/tag/v1.0.0

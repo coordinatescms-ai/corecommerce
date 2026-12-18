@@ -43,6 +43,7 @@ $plain = [
 ];
 
 $database = [
+    'tests/Import/product_import.php',
     'plugins/abandoned-carts/tests/run.php',
     'plugins/paypal/tests/shop.php',
     'plugins/prom-ua/tests/orders.php',
