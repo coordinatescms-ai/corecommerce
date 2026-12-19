@@ -1,0 +1,5 @@
+{% if product_lists is not empty %}
+{% for list in product_lists %}
+{% include '_home_products.twig' with {heading: list.title, cards: list.cards, anchor: 'home-list-' ~ loop.index} only %}
+{% endfor %}
+{% endif %}

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Update;
 
 /**
@@ -13,7 +15,7 @@ final class UpdatePaths
 {
     /** Folders the core owns (the path starts with one of them). */
     public const ZONES = [
-        'src/', 'packages/framework/', 'vendor/', 'themes/default/', 'themes/modern/', 'bin/', 'bootstrap/', 'scripts/cron/',
+        'src/', 'packages/framework/', 'vendor/', 'themes/default/', 'themes/modern/', 'themes/minimal/', 'bin/', 'bootstrap/', 'scripts/cron/',
         'database/migrations/', 'database/rollbacks/', 'modules/Mailer/', 'public/assets/',
     ];
 

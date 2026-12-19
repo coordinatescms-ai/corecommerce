@@ -1,0 +1,3 @@
+{% if promo_cards.new is not empty %}
+{% include '_home_products.twig' with {heading: blocks.title('home.promo_new'), cards: promo_cards.new, anchor: 'home-promo-new'} only %}
+{% endif %}

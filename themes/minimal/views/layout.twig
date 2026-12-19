@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+{# Minimal theme layout. Colours, fonts, header options and the product grid come from the theme settings (Admin → Themes → Minimal). #}
+{% set ts = theme_settings|default({}) %}
+{% set font = ts.font_family|default('inter') %}
+{% set font_families = {inter: 'Inter:wght@400;500;600;700;800', manrope: 'Manrope:wght@400;500;600;700;800', jakarta: 'Plus+Jakarta+Sans:wght@400;500;600;700;800'} %}
+{% set font_stacks = {
+    inter: '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    manrope: '"Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    jakarta: '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif'} %}
+{% set font_stack = font_stacks[font] is defined ? font_stacks[font] : font_stacks.inter %}
+{% set cols = (ts.columns_desktop|default('col4')|replace({'col': ''})) + 0 %}
+{% set cols_tablet = cols > 3 ? 3 : cols %}
+{% set cols_aside = cols > 4 ? 4 : cols %}
+{% set cols_mobile = (ts.columns_mobile|default('col2')|replace({'col': ''})) + 0 %}
+{% set overlay = (ts.header_bg_overlay|default(35)) / 100 %}
+{% set header_image = ts.header_bg_image|default('') %}
+{% set topbar = ts.show_topbar is not defined or ts.show_topbar %}
+{% set navrow = ts.show_nav_row is not defined or ts.show_nav_row %}
+{% set sticky = ts.sticky_header is not defined or ts.sticky_header %}
+<html lang="{{ locale.getLocale() }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ seo is defined ? seo.title : store.name }}{% endblock %}</title>
+    {% if canonical is defined and canonical %}<link rel="canonical" href="{{ store.absoluteUrl(canonical) }}">{% endif %}
+    {% if robots is defined and robots %}<meta name="robots" content="{{ robots }}">{% endif %}
+    <link rel="search" type="application/opensearchdescription+xml" title="{{ store.name }}" href="/opensearch.xml">
+    {% if seo is defined and seo.description %}<meta name="description" content="{{ seo.description }}">{% endif %}
+    {% include '_favicons.twig' %}
+    {% block og %}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ store.name }}">
+    <meta property="og:title" content="{{ seo is defined ? seo.title : store.name }}">
+    {% set og_description = seo is defined and seo.description ? seo.description : store.slogan %}
+    {% if og_description %}<meta property="og:description" content="{{ og_description }}">{% endif %}
+    {% if store.ogImageUrl %}<meta property="og:image" content="{{ store.absoluteUrl(store.ogImageUrl) }}">
+    <meta name="twitter:card" content="summary_large_image">{% endif %}
+    {% endblock %}
+    {{ csrf.meta()|raw }}
+    <meta name="theme-color" content="{{ ts.header_background|default('#ffffff') }}">
+    {% if font_families[font] is defined %}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family={{ font_families[font] }}&amp;display=swap">
+    {% endif %}
+    <link rel="stylesheet" href="{{ asset_url('/assets/css/tailwind.css') }}">
+    <style nonce="{{ csp_nonce() }}">
+{% include '_mn_style.twig' %}
+{% if header_image is not empty %}
+:root { --mn-header-image: url("{{ header_image|e('css') }}"); }
+{% endif %}
+    </style>
+    {% block head %}{% endblock %}
+    {{ slot('head') }}
+</head>
+<body class="mn-body">
+    {{ slot('page_top') }}
+    {% if store_notice %}<div class="bg-amber-400 px-4 py-2 text-center text-sm font-medium text-slate-900" role="status">{{ translator.trans('store_notice_' ~ store_notice) }}</div>{% endif %}
+    {% block header %}
+    {% import '_icons.twig' as icons %}
+    {% import '_social_icons.twig' as social %}
+    {% set contacts = store.contacts %}
+    <header class="mn-header{{ header_image is not empty ? ' mn-header--image' : '' }}{{ sticky ? ' mn-header--sticky' : '' }}">
+        {% if topbar %}
+        <div class="mn-topbar">
+            <div class="mn-shell mn-topbar__in">
+                <div class="mn-topbar__side">
+                    {% if contacts.phone %}
+                    <a class="mn-phone" href="tel:{{ contacts.phone_href }}" aria-label="{{ translator.trans('themes_modern_store_phone') }}">{{ icons.icon('phone', 'h-4 w-4') }}<span>{{ contacts.phone }}</span></a>
+                    {% endif %}
+                    <span class="mn-topbar__side mn-topbar__side--social">
+                    {% for name, url in contacts.socials %}
+                        <a class="mn-social" href="{{ url }}" target="_blank" rel="noopener noreferrer me" aria-label="{{ translator.trans('contacts_social_' ~ name) }}" title="{{ translator.trans('contacts_social_' ~ name) }}">{{ social.icon(name, 'h-4 w-4') }}</a>
+                    {% endfor %}
+                    </span>
+                </div>
+                <div class="mn-topbar__side">
+                    {% if auth.check() %}
+                        {% if admin.check() %}<a href="/admin">{{ translator.trans('admin_panel') }}</a>{% endif %}
+                        <form method="POST" action="/logout">{{ csrf.field()|raw }}<button type="submit">{{ translator.trans('logout') }}</button></form>
+                    {% else %}
+                        <a href="/register">{{ translator.trans('register') }}</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        <div class="mn-main">
+            <nav class="mn-shell mn-main__in" aria-label="{{ translator.trans('main_navigation') }}">
+                <a href="/" class="mn-logo" aria-label="{{ store.name }}">
+                    {% if store.logoUrl %}<img src="{{ store.logoUrl }}" alt="{{ store.name }}">{% else %}<span>{{ store.name }}</span>{% endif %}
+                </a>
+                <a href="/categories" class="mn-catbtn">{{ icons.icon('grid', 'h-5 w-5') }}<span>{{ translator.trans('categories') }}</span></a>
+                {% if ts.show_header_search is not defined or ts.show_header_search %}
+                <div class="mn-search">{% include '_search_form.twig' with {id: 'header-search', q: search_q|default(''), class: 'mn-search-form'} only %}</div>
+                {% else %}
+                <div class="mn-search-gap" aria-hidden="true"></div>
+                {% endif %}
+                <div class="mn-actions">
+                    {% if i18n.canChoose %}<div class="mn-lang">{% include '_lang_menu.twig' with {choices: i18n.choices} %}</div>{% endif %}
+                    {% if auth.check() %}
+                    <a href="/profile" class="mn-act mn-act--user" aria-label="{{ translator.trans('profile') }}">{{ icons.icon('user', 'h-5 w-5') }}<span>{{ translator.trans('profile') }}</span></a>
+                    {% else %}
+                    <a href="/login" class="mn-act mn-act--user" aria-label="{{ translator.trans('login') }}">{{ icons.icon('user', 'h-5 w-5') }}<span>{{ translator.trans('login') }}</span></a>
+                    {% endif %}
+                    <a href="/wishlist" class="mn-act" aria-label="{{ translator.trans('wishlist_nav') }}" title="{{ translator.trans('wishlist_nav') }}">{{ icons.icon('heart', 'h-5 w-5') }}{% include '_wishlist_badge.twig' with {extra: 'mn-act__badge'} %}</a>
+                    <a href="/compare" class="mn-act mn-act--compare" aria-label="{{ translator.trans('compare_nav') }}" title="{{ translator.trans('compare_nav') }}">{{ icons.icon('compare', 'h-5 w-5') }}{% include '_compare_badge.twig' with {extra: 'mn-act__badge'} %}</a>
+                    <a href="/cart" class="mn-act" aria-label="{{ translator.trans('cart') }}" title="{{ translator.trans('cart') }}">{{ icons.icon('cart', 'h-5 w-5') }}{% include '_cart_badge.twig' with {extra: 'mn-act__badge'} %}</a>
+                </div>
+                <button type="button" id="mobile-menu-button" class="mn-toggle" aria-controls="mobile-menu" aria-expanded="false" aria-label="{{ translator.trans('menu_open') }}" data-label-open="{{ translator.trans('menu_open') }}" data-label-close="{{ translator.trans('menu_close') }}"><span data-icon-open>{{ icons.icon('menu', 'h-6 w-6') }}</span><span data-icon-close class="hidden">{{ icons.icon('close', 'h-6 w-6') }}</span></button>
+            </nav>
+        </div>
+        {% if navrow %}
+        <nav class="mn-nav" aria-label="{{ translator.trans('categories') }}">
+            <div class="mn-shell mn-nav__in">
+                <a href="/">{{ translator.trans('home') }}</a>
+                {% for group in content_groups|default([]) %}
+                    {% for page in group.pages|slice(0, 6) %}<a href="/pages/{{ page.slug|url_encode }}">{{ page.title }}</a>{% endfor %}
+                {% endfor %}
+            </div>
+        </nav>
+        {% endif %}
+        <div id="mobile-menu" class="mn-mobile hidden">{% include '_nav_links.twig' with {mobile: true} %}</div>
+    </header>
+    {% endblock %}
+
+    <main class="store-content">
+        {% for message in flash.pull() %}
+        <div class="mb-6 rounded-md border p-3 text-sm {% if message.type == 'success' %}bg-green-50 border-green-200 text-green-800{% else %}bg-red-50 border-red-200 text-red-700{% endif %}" role="status">
+            {{ translator.trans(message.message) }}
+        </div>
+        {% endfor %}
+        {{ slot('content_top') }}
+        {% block content %}{% endblock %}
+        {{ slot('content_bottom') }}
+    </main>
+
+    {{ slot('footer_top') }}
+
+    {% block footer %}
+    {% if ts.show_footer is not defined or ts.show_footer %}
+    {% set contacts = store.contacts %}
+    <footer class="mn-footer">
+        <div class="mn-shell">
+            <div class="mn-footer__grid">
+                <div>
+                    <h3>{{ store.name }}</h3>
+                    <p>{{ store.slogan ?: translator.trans('footer_tagline') }}</p>
+                    {% if contacts.has_any %}
+                    <ul class="mn-footer__contacts">
+                        {% if contacts.phone %}<li><a href="tel:{{ contacts.phone_href }}">{{ contacts.phone }}</a></li>{% endif %}
+                        {% if contacts.email %}<li><a href="mailto:{{ contacts.email }}">{{ contacts.email }}</a></li>{% endif %}
+                        {% if contacts.address %}<li class="whitespace-pre-line">{{ contacts.address }}</li>{% endif %}
+                        {% if contacts.hours %}<li class="whitespace-pre-line">{{ contacts.hours }}</li>{% endif %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% for group in content_groups|default([]) %}
+                <div>
+                    <h4>{{ group.name }}</h4>
+                    <ul>
+                        {% for page in group.pages %}<li><a href="/pages/{{ page.slug|url_encode }}">{{ page.title }}</a></li>{% endfor %}
+                    </ul>
+                </div>
+                {% endfor %}
+            </div>
+            {% set subscribe_form = slot('footer') %}
+            {% set has_form = subscribe_form|trim != '' %}
+            {% if has_form or contacts.socials %}
+            <div class="mn-footer__bar">
+                {% if has_form %}<div>{{ subscribe_form|raw }}</div>{% endif %}
+                {% if contacts.socials %}
+                {% import '_social_icons.twig' as social %}
+                <ul class="mn-footer__social" aria-label="{{ translator.trans('contacts_socials') }}">
+                    {% for name, url in contacts.socials %}
+                    <li><a href="{{ url }}" target="_blank" rel="noopener noreferrer me" aria-label="{{ translator.trans('contacts_social_' ~ name) }}" title="{{ translator.trans('contacts_social_' ~ name) }}">{{ social.icon(name) }}</a></li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+            {% endif %}
+            <p class="mn-footer__copy">{% if store.copyright %}{{ store.copyright }}{% else %}&copy; {{ "now"|date("Y") }} {{ store.name }}. {{ translator.trans('all_rights_reserved') }}{% endif %}</p>
+        </div>
+    </footer>
+    {% endif %}
+    {% endblock %}
+
+{% include '_mn_scripts.twig' %}
+    {{ slot('page_bottom') }}
+    <script src="/assets/js/site-search.js" defer></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

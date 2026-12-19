@@ -13,7 +13,7 @@ class UpdateChecker
     public const FEED_FILE = 'updates.json';
     public const MIN_SECONDS_BETWEEN_CHECKS = 5;
     public const LOCAL_MAX_PACKAGES = 50;
-    public const MANIFEST_MAX_BYTES = 262144;
+    public const MANIFEST_MAX_BYTES = 2097152;
 
     /** @var callable|null fn(string $url): string, replaces the network (tests) */
     private $fetcher;

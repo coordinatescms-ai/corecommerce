@@ -22,7 +22,7 @@ project/
 ├── packages/framework Framework source
 ├── modules/           Modules (the core does not know about them)
 ├── plugins/           Plugins, one folder each
-├── themes/            Themes: default, modern
+├── themes/            Themes: default, modern, minimal
 ├── database/          schema.sql, corecommerce.sql, migrations/
 ├── bin/               console, release
 ├── scripts/           Cron scripts and tools

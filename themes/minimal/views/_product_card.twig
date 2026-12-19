@@ -1,0 +1,40 @@
+{# A product of a list (Minimal theme). product: StorefrontProductService::cards() item. What is shown is set in the theme settings. #}
+{% import '_price.twig' as m %}
+{% set ts = theme_settings|default({}) %}
+<article class="mn-card" data-product-card="{{ product.id }}">
+    <div class="mn-card__media">
+        <a href="/products/{{ product.slug|url_encode }}" class="mn-card__img" tabindex="-1" aria-hidden="true">
+            {% if product.image %}<img src="{{ product.image }}" alt="" loading="lazy" decoding="async">{% else %}<span>{{ translator.trans('product_image') }}</span>{% endif %}
+        </a>
+        {% if product.discount and (ts.show_card_badge is not defined or ts.show_card_badge) %}
+        <span class="mn-badge">{{ translator.trans('discount_badge', {percent: product.discount}) }}</span>
+        {% endif %}
+        {% if ts.show_card_actions is not defined or ts.show_card_actions %}
+        <div class="mn-card__actions">
+            {% include '_wishlist_button.twig' with {id: product.id, class: 'mn-act-btn'} %}
+            {% include '_compare_button.twig' with {id: product.id, class: 'mn-act-btn'} %}
+        </div>
+        {% endif %}
+    </div>
+    <div class="mn-card__body">
+        <h3 class="mn-card__title"><a href="/products/{{ product.slug|url_encode }}">{{ product.name }}</a></h3>
+        {% if ts.show_card_description|default(false) and product.description %}<p class="mn-card__desc">{{ product.description|slice(0, 120) }}</p>{% endif %}
+        <div class="mn-card__foot">
+            <div class="mn-price">
+                {% if product.from %}<small>{{ translator.trans('price_from') }}</small>{% endif %}
+                <strong class="{{ product.old_price ? 'is-sale' : '' }}">{{ m.money(product.price) }}</strong>
+                {% if product.old_price %}<del>{{ m.money(product.old_price) }}</del>{% endif %}
+            </div>
+            {% if not product.in_stock %}
+            <span class="mn-stock-out">{{ translator.trans('out_of_stock') }}</span>
+            {% elseif product.has_options %}
+            <a href="/products/{{ product.slug|url_encode }}" class="mn-btn mn-btn--ghost">{{ translator.trans('choose_options') }}</a>
+            {% else %}
+            <form method="POST" action="/cart/add/{{ product.id }}" data-cart-add>
+                {{ csrf.field()|raw }}
+                <button type="submit" class="mn-btn">{{ translator.trans('add_to_cart') }}</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</article>

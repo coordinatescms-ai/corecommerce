@@ -28,6 +28,9 @@ class UpdateInstaller
     private const MODIFIED_MAX = 50;
     private string $root;
 
+    /** The file the last failed write/delete was about (file and the reason PHP gave), so a failure can be named in the log. */
+    private ?string $failedAt = null;
+
     public function __construct(
         private UpdateSettings $settings,
         private UpdatePreparer $preparer,
@@ -262,7 +265,8 @@ class UpdateInstaller
     {
         $error = $this->key($e);
         $state['error'] = $error;
-        $state['detail'] = str_starts_with($e->getMessage(), 'updates_error_') ? null : mb_substr($e->getMessage(), 0, 500);
+        $state['detail'] = str_starts_with($e->getMessage(), 'updates_error_') ? $this->failedAt : mb_substr($e->getMessage(), 0, 500);
+        $this->writeFailureNote($state, $error);
         $id = (string) $state['id'];
 
         if (!$this->restoreFiles($id)) {
@@ -487,6 +491,8 @@ class UpdateInstaller
 
         foreach ($plan['removed'] as $rel) {
             if (!@unlink($this->abs($rel))) {
+                $this->failedAt = 'delete ' . $rel . $this->reason();
+
                 throw new \RuntimeException('updates_error_write');
             }
         }
@@ -506,6 +512,7 @@ class UpdateInstaller
         $mode = is_file($target) ? (fileperms($target) & 0777) : (str_starts_with($rel, 'bin/') ? 0755 : 0644);
 
         if (!@copy($source, $tmp)) {
+            $this->failedAt = 'copy ' . $rel . $this->reason();
             @unlink($tmp);
 
             throw new \RuntimeException('updates_error_write');
@@ -514,6 +521,7 @@ class UpdateInstaller
         @chmod($tmp, $mode);
 
         if (!@rename($tmp, $target)) {
+            $this->failedAt = 'replace ' . $rel . $this->reason();
             @unlink($tmp);
 
             throw new \RuntimeException('updates_error_write');
@@ -533,6 +541,8 @@ class UpdateInstaller
 
         foreach ($plan['removed'] as $rel) {
             if (file_exists($this->abs($rel))) {
+                $this->failedAt = 'still exists after delete ' . $rel;
+
                 throw new \RuntimeException('updates_error_write');
             }
         }
@@ -643,9 +653,38 @@ class UpdateInstaller
         return $id;
     }
 
+    /** " (the reason PHP gave)" for the last failed file operation, or an empty string. */
+    private function reason(): string
+    {
+        $message = error_get_last()['message'] ?? '';
+
+        return $message !== '' ? ' (' . mb_substr($message, 0, 200) . ')' : '';
+    }
+
+    private function shorten(string $path): string
+    {
+        $root = str_replace('\\', '/', $this->root);
+        $path = str_replace('\\', '/', $path);
+
+        return str_starts_with($path, $root . '/') ? substr($path, strlen($root) + 1) : $path;
+    }
+
+    /** Appends one line to storage/logs/update-failure.log: when, from and to which version, which error, which file. @param array<string,mixed> $state */
+    private function writeFailureNote(array $state, string $error): void
+    {
+        $dir = (defined('STORAGE_PATH') ? STORAGE_PATH : $this->root . '/storage') . '/logs';
+
+        if (is_dir($dir)) {
+            $line = gmdate('Y-m-d H:i:s') . ' UTC ' . ($state['from'] ?? '?') . ' -> ' . ($state['to'] ?? '?') . ' ' . $error . ' ' . ($state['detail'] ?? '') . "\n";
+            @file_put_contents($dir . '/update-failure.log', $line, FILE_APPEND | LOCK_EX);
+        }
+    }
+
     private function makeDir(string $dir): void
     {
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            $this->failedAt = 'create folder ' . $this->shorten($dir) . $this->reason();
+
             throw new \RuntimeException('updates_error_write');
         }
     }

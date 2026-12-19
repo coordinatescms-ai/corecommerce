@@ -1,0 +1,12 @@
+<section class="mn-section" aria-labelledby="home-featured">
+    <h2 id="home-featured" class="mn-h2">{{ blocks.title('home.featured') }}</h2>
+    {% if products is empty %}
+    <p>{{ translator.trans('no_products') }}</p>
+    {% else %}
+    <div class="mn-grid">
+        {% for product in product_cards %}
+        {% include '_product_card.twig' %}
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>

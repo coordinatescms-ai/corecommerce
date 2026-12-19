@@ -1,0 +1,8 @@
+{% if bestseller_cards is not empty %}
+<section class="mn-section" aria-labelledby="home-bestsellers">
+    <h2 id="home-bestsellers" class="mn-h2">{{ blocks.title('home.bestsellers') }}</h2>
+    <div class="mn-grid">
+        {% include '_product_grid_items.twig' with {product_cards: bestseller_cards} %}
+    </div>
+</section>
+{% endif %}

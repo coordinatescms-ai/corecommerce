@@ -7,11 +7,11 @@ CoreCommerce updates itself from signed packages. A shop owner presses one butto
 An update package contains only files the core owns:
 
 - `src/`, `packages/framework/`, `vendor/`, `bin/`, `bootstrap/`, `scripts/cron/`
-- `themes/default/` and `themes/modern/`, `public/assets/`, `modules/Mailer/`
+- `themes/default/`, `themes/modern/` and `themes/minimal/`, `public/assets/`, `modules/Mailer/`
 - `database/migrations/`, `database/rollbacks/`, `database/schema.sql`
 - `public/index.php`, `cron_manager.php`, `version.json`, `composer.json`, `composer.lock`
 
-It never contains or changes: `.env`, `config.php`, `storage/`, `public/uploads/`, `plugins/`, your own themes and modules. A package that contains a file outside the owned zones is refused as a whole, even if it is signed.
+It never contains or changes: `.env`, `config.php`, `storage/`, `public/uploads/`, `plugins/`, your own themes and modules (do not give your own theme the slug `default`, `modern` or `minimal`: those folders belong to the core and are replaced by updates). A package that contains a file outside the owned zones is refused as a whole, even if it is signed.
 
 ## How it is made safe
 

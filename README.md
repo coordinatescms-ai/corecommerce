@@ -154,7 +154,7 @@ project/
 ├── packages/framework # Framework package (also installed to vendor/ by Composer)
 ├── modules/           # Modules
 ├── plugins/           # Plugins
-├── themes/            # Themes (default, modern)
+├── themes/            # Themes (default, modern, minimal)
 ├── docs/              # Documentation
 ├── database/          # schema.sql, corecommerce.sql, migrations/
 ├── bin/               # console, release

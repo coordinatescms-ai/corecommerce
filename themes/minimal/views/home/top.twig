@@ -1,0 +1,15 @@
+<section class="mn-top mn-section">
+    <h1>{{ home_top.title }}</h1>
+    {% if home_top.tagline %}<p>{{ home_top.tagline }}</p>{% endif %}
+    {% if home_top.cards %}
+    <div class="mn-benefits">
+        {% for card in home_top.cards %}
+        <div class="mn-benefit">
+            {% if card.icon %}<img src="/uploads/{{ card.icon }}" alt="" loading="lazy">{% else %}<div class="mn-benefit__emoji" aria-hidden="true">{{ card.emoji }}</div>{% endif %}
+            <h3>{{ card.title }}</h3>
+            <p>{{ card.text }}</p>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>

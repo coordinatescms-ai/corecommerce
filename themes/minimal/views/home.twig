@@ -1,0 +1,34 @@
+{% extends 'layout.twig' %}
+{# Minimal theme home page. The theme settings "Home page: block 1…9" decide which block is shown at each position (top to bottom);
+   "Hidden" hides the position and a block chosen twice is shown once. These settings take priority over the Appearance switches. #}
+{% set order_keys = [
+    theme_settings.home_block_1|default('banners'), theme_settings.home_block_2|default('category_carousel'), theme_settings.home_block_3|default('promo_sale'),
+    theme_settings.home_block_4|default('featured'), theme_settings.home_block_5|default('promo_new'), theme_settings.home_block_6|default('bestsellers'),
+    theme_settings.home_block_7|default('popular_categories'), theme_settings.home_block_8|default('lists'), theme_settings.home_block_9|default('top')
+] %}
+{% set has_carousels = ('banners' in order_keys and home_banners is not empty)
+    or ('category_carousel' in order_keys and category_carousel is not empty)
+    or ('promo_sale' in order_keys and promo_cards.sale is not empty)
+    or ('promo_new' in order_keys and promo_cards.new is not empty)
+    or ('lists' in order_keys and product_lists is not empty) %}
+
+{% block head %}
+{% if has_carousels %}<link rel="stylesheet" href="/assets/vendor/splide/splide.min.css">{% endif %}
+{% endblock %}
+
+{% block content %}
+{% set shown = [] %}
+{% for key in order_keys %}
+    {% if key != 'none' and key not in shown %}
+        {% set shown = shown|merge([key]) %}
+        {% include 'home/' ~ key ~ '.twig' ignore missing %}
+    {% endif %}
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+{% if has_carousels %}
+<script src="/assets/vendor/splide/splide.min.js" defer></script>
+<script src="/assets/js/home-carousels.js" defer></script>
+{% endif %}
+{% endblock %}

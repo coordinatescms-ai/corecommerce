@@ -24,6 +24,7 @@ $plain = [
     'tests/Http/local_url.php',
     'tests/I18n/locale_packs.php',
     'tests/I18n/language_pack_installer.php',
+    'tests/Themes/minimal_theme.php',
     'tests/Security/client_ip.php',
     'tests/Security/sanitizers.php',
     'tests/Support/catalog_filters_cache.php',

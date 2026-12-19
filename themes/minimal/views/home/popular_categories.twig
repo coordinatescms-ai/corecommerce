@@ -1,0 +1,6 @@
+{% if popular_categories is not empty %}
+<section class="mn-section" aria-labelledby="home-popular-categories">
+    <h2 id="home-popular-categories" class="mn-h2">{{ blocks.title('home.popular_categories') }}</h2>
+    {% include '_category_cards.twig' with {cards: popular_categories, single_row: true} only %}
+</section>
+{% endif %}

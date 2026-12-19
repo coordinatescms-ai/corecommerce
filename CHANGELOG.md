@@ -3,6 +3,18 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-12-19
+
+### Added
+- Theme `minimal`: a light storefront theme with a two-row header (optional background image), new product cards, configurable product columns, colours, fonts, corner radius and an orderable home page (nine block positions). Everything is set in the theme settings. It is installed from the archive `minimal-theme.zip` (Admin, Themes, upload) and is part of a new installation.
+- `themes/minimal/` is now a folder owned by the core (`UpdatePaths::ZONES`), so later update packages can update the theme. This release package does not contain the theme itself: an installed shop receives the theme as an archive.
+- Test `tests/Themes/minimal_theme.php` (manifest, setting validation, translations in all languages, templates).
+
+### Fixed
+- Update check from the local folder (`storage/local_updates`) skipped packages whose `manifest.json` is larger than 256 KB; the limit is now 2 MB.
+- When an update fails to write or delete a file, the log `storage/logs/update-failure.log` now names the file and the reason PHP gave.
+- `docs/themes.md` no longer says that a theme can ship its own translation files (it cannot yet).
+
 ## [1.0.1] - 2026-12-18
 
 ### Added

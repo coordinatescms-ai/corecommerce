@@ -1,0 +1,333 @@
+{
+    "name": "Minimal",
+    "version": "1.0.0",
+    "description": "A clean, modern storefront theme: light layout, two-row header with optional background image, and a home page whose blocks, colours and product columns are set in the theme settings.",
+    "author": "CoreCommerce",
+    "parent": "default",
+    "settings": [
+        {
+            "key": "primary_color",
+            "type": "color",
+            "label": "themes_minimal_primary_color",
+            "hint": "themes_minimal_primary_color_hint",
+            "default": "#2447e6"
+        },
+        {
+            "key": "page_background",
+            "type": "color",
+            "label": "themes_minimal_page_background",
+            "default": "#ffffff"
+        },
+        {
+            "key": "text_color",
+            "type": "color",
+            "label": "themes_minimal_text_color",
+            "default": "#111827"
+        },
+        {
+            "key": "header_background",
+            "type": "color",
+            "label": "themes_minimal_header_background",
+            "default": "#ffffff"
+        },
+        {
+            "key": "header_text_color",
+            "type": "color",
+            "label": "themes_minimal_header_text_color",
+            "hint": "themes_minimal_header_text_color_hint",
+            "default": "#111827"
+        },
+        {
+            "key": "footer_background",
+            "type": "color",
+            "label": "themes_minimal_footer_background",
+            "default": "#0f172a"
+        },
+        {
+            "key": "font_family",
+            "type": "select",
+            "label": "themes_minimal_font_family",
+            "options": {
+                "inter": "theme_font_inter",
+                "manrope": "themes_minimal_font_manrope",
+                "jakarta": "themes_minimal_font_jakarta",
+                "system": "theme_font_system",
+                "serif": "theme_font_serif"
+            },
+            "default": "inter"
+        },
+        {
+            "key": "content_width",
+            "type": "number",
+            "label": "themes_minimal_content_width",
+            "min": 960,
+            "max": 1600,
+            "default": 1280
+        },
+        {
+            "key": "card_radius",
+            "type": "number",
+            "label": "themes_minimal_card_radius",
+            "hint": "themes_minimal_card_radius_hint",
+            "min": 0,
+            "max": 24,
+            "default": 12
+        },
+        {
+            "key": "columns_desktop",
+            "type": "select",
+            "label": "themes_minimal_columns_desktop",
+            "hint": "themes_minimal_columns_desktop_hint",
+            "options": {
+                "col2": "themes_minimal_cols_2",
+                "col3": "themes_minimal_cols_3",
+                "col4": "themes_minimal_cols_4",
+                "col5": "themes_minimal_cols_5"
+            },
+            "default": "col4"
+        },
+        {
+            "key": "columns_mobile",
+            "type": "select",
+            "label": "themes_minimal_columns_mobile",
+            "options": {
+                "col1": "themes_minimal_cols_1",
+                "col2": "themes_minimal_cols_2"
+            },
+            "default": "col2"
+        },
+        {
+            "key": "header_bg_image",
+            "type": "url",
+            "label": "themes_minimal_header_bg_image",
+            "hint": "themes_minimal_header_bg_image_hint",
+            "default": ""
+        },
+        {
+            "key": "header_bg_overlay",
+            "type": "number",
+            "label": "themes_minimal_header_bg_overlay",
+            "hint": "themes_minimal_header_bg_overlay_hint",
+            "min": 0,
+            "max": 90,
+            "default": 35
+        },
+        {
+            "key": "sticky_header",
+            "type": "checkbox",
+            "label": "themes_minimal_sticky_header",
+            "hint": "themes_minimal_sticky_header_hint",
+            "default": true
+        },
+        {
+            "key": "show_topbar",
+            "type": "checkbox",
+            "label": "themes_minimal_show_topbar",
+            "hint": "themes_minimal_show_topbar_hint",
+            "default": true
+        },
+        {
+            "key": "show_header_search",
+            "type": "checkbox",
+            "label": "themes_option_show_header_search",
+            "hint": "themes_option_show_header_search_hint",
+            "default": true
+        },
+        {
+            "key": "show_nav_row",
+            "type": "checkbox",
+            "label": "themes_minimal_show_nav_row",
+            "hint": "themes_minimal_show_nav_row_hint",
+            "default": true
+        },
+        {
+            "key": "show_card_description",
+            "type": "checkbox",
+            "label": "themes_minimal_show_card_description",
+            "default": false
+        },
+        {
+            "key": "show_card_actions",
+            "type": "checkbox",
+            "label": "themes_minimal_show_card_actions",
+            "hint": "themes_minimal_show_card_actions_hint",
+            "default": true
+        },
+        {
+            "key": "show_card_badge",
+            "type": "checkbox",
+            "label": "themes_minimal_show_card_badge",
+            "default": true
+        },
+        {
+            "key": "show_footer",
+            "type": "checkbox",
+            "label": "themes_option_show_footer",
+            "hint": "themes_option_show_footer_hint",
+            "default": true
+        },
+        {
+            "key": "home_block_1",
+            "type": "select",
+            "label": "themes_minimal_home_block_1",
+            "hint": "themes_minimal_home_block_1_hint",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "banners"
+        },
+        {
+            "key": "home_block_2",
+            "type": "select",
+            "label": "themes_minimal_home_block_2",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "category_carousel"
+        },
+        {
+            "key": "home_block_3",
+            "type": "select",
+            "label": "themes_minimal_home_block_3",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "promo_sale"
+        },
+        {
+            "key": "home_block_4",
+            "type": "select",
+            "label": "themes_minimal_home_block_4",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "featured"
+        },
+        {
+            "key": "home_block_5",
+            "type": "select",
+            "label": "themes_minimal_home_block_5",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "promo_new"
+        },
+        {
+            "key": "home_block_6",
+            "type": "select",
+            "label": "themes_minimal_home_block_6",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "bestsellers"
+        },
+        {
+            "key": "home_block_7",
+            "type": "select",
+            "label": "themes_minimal_home_block_7",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "popular_categories"
+        },
+        {
+            "key": "home_block_8",
+            "type": "select",
+            "label": "themes_minimal_home_block_8",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "lists"
+        },
+        {
+            "key": "home_block_9",
+            "type": "select",
+            "label": "themes_minimal_home_block_9",
+            "options": {
+                "banners": "appearance_block_home_banners",
+                "category_carousel": "appearance_block_home_category_carousel",
+                "promo_sale": "appearance_block_home_promo_sale",
+                "featured": "appearance_block_home_featured",
+                "promo_new": "appearance_block_home_promo_new",
+                "bestsellers": "appearance_block_home_bestsellers",
+                "popular_categories": "appearance_block_home_popular_categories",
+                "lists": "appearance_block_home_lists",
+                "top": "appearance_block_home_top",
+                "none": "themes_minimal_slot_none"
+            },
+            "default": "top"
+        }
+    ]
+}
