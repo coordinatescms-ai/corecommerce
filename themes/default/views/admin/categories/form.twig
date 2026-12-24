@@ -74,6 +74,18 @@
                     </div>
                 </div>
             </section>
+
+            {% include 'admin/_translations.twig' with {
+                tr_languages: translation_languages,
+                tr_values: values.translations|default({}),
+                tr_errors: e.translations|default({}),
+                tr_fields: [
+                    {name: 'name', label: 'category_name', type: 'input', max: rules.name_max},
+                    {name: 'description', label: 'category_description', type: 'textarea', rows: 5, max: rules.description_max},
+                    {name: 'meta_title', label: 'meta_title', type: 'textarea', rows: 2, max: rules.meta_title_max, recommended: 60},
+                    {name: 'meta_description', label: 'meta_description', type: 'textarea', rows: 4, max: rules.meta_description_max, recommended: 160}
+                ]
+            } %}
         </div>
 
         <div class="space-y-6">
@@ -134,6 +146,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% include 'admin/_translations_script.twig' %}
 <script nonce="{{ csp_nonce() }}">
 (function () {
     var form = document.querySelector('[data-category-form]');

@@ -1,14 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
 use CoreCommerce\Controllers\BaseController;
-use App\Models\Category;
 use App\Models\Product;
 use App\Services\CategoryCatalog;
 use App\Services\SeoService;
 use App\Services\StorefrontProductService;
 use App\Services\ProductReviewService;
+use App\Translation\CatalogTranslator;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Security\Auth;
 
 class ProductController extends BaseController
@@ -26,8 +29,10 @@ class ProductController extends BaseController
             $this->redirect('/products/' . rawurlencode($product->slug), 301);
         }
 
-        $category = $product->category_id ? Category::find((int) $product->category_id) : null;
+        // the texts of the page in the language of the visitor (the model is only shown, never saved)
+        $this->make(CatalogTranslator::class)->model(TranslationSchema::PRODUCT, $product);
         $catalog = $this->make(CategoryCatalog::class);
+        $category = $product->category_id ? $catalog->find((int) $product->category_id) : null;
         $similarProducts = $category
             ? Product::where('category_id', '=', (int) $category->id)
                 ->where('id', '!=', (int) $product->id)

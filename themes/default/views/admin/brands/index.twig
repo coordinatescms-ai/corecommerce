@@ -21,6 +21,13 @@
                    value="{{ failed ? failure.values.name : '' }}" aria-invalid="{{ failed ? 'true' : 'false' }}"
                    class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ failed ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
             {% if failed %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(failure.message, pn) }}</p>{% endif %}
+            {% include 'admin/_translations_inline.twig' with {
+                            tr_languages: translation_languages,
+                            tr_fields: [{name: 'name', label: 'brand_name', max: rules.name_max}],
+                            tr_values: (failed ? failure.values.translations : {}),
+                            tr_errors: (failed ? failure.translation_errors : {}),
+                            tr_id: 'trb-new'
+                        } %}
         </div>
         <button type="submit" class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('add') }}</button>
     </form>
@@ -45,6 +52,13 @@
                                class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ failed ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
                         {% if failed %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(failure.message, pn) }}</p>{% endif %}
                         <p class="mt-1 text-xs text-slate-500">{{ translator.trans('brand_products_count', {count: row.products}) }}</p>
+                        {% include 'admin/_translations_inline.twig' with {
+                            tr_languages: translation_languages,
+                            tr_fields: [{name: 'name', label: 'brand_name', max: rules.name_max}],
+                            tr_values: (failed ? failure.values.translations : (translations[brand.id] is defined ? translations[brand.id] : {})),
+                            tr_errors: (failed ? failure.translation_errors : {}),
+                            tr_id: 'trb-' ~ brand.id
+                        } %}
                     </div>
                     <button type="submit" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">{{ translator.trans('save') }}</button>
                 </form>

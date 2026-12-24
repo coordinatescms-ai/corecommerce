@@ -1,9 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\AttributeGroup;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
+use CoreCommerce\Core\TransactionManager;
 
 /**
  * Groups of attributes. They only arrange the "Specifications" table (group heading, order).
@@ -14,6 +19,10 @@ class AttributeGroupService
     public const NAME_MIN = 2;
     public const NAME_MAX = 150;
     public const SORT_LIMIT = 100000;
+
+    public function __construct(private TranslationForm $translations)
+    {
+    }
 
     /**
      * @return array<int, array{group: AttributeGroup, attributes: int}> in display order
@@ -68,24 +77,27 @@ class AttributeGroupService
     }
 
     /**
-     * @return array{error: ?string, values: array{name: string, sort_order: string}}
+     * @return array{error: ?string, values: array{name: string, sort_order: string, translations: array<string, array<string, ?string>>}, translation_errors: array<string, array{code: string, params: array<string, int|string>}>}
+     *   translation_errors: "<language>.name" => translation key and its values (error is then 'form_has_errors')
      */
     public function save(array $input, ?AttributeGroup $existing = null): array
     {
         $name = is_string($input['name'] ?? null) ? trim(preg_replace('/\s+/u', ' ', $input['name']) ?? '') : '';
         $sortRaw = is_string($input['sort_order'] ?? null) ? trim($input['sort_order']) : '';
-        $values = ['name' => $name, 'sort_order' => $sortRaw];
+        $translated = $this->translations->clean(TranslationSchema::ATTRIBUTE_GROUP, $input['translations'] ?? null);
+        $values = ['name' => $name, 'sort_order' => $sortRaw, 'translations' => $translated['rows']];
+        $fail = fn (string $error): array => ['error' => $error, 'values' => $values, 'translation_errors' => $translated['errors']];
 
         if ($name === '' || !mb_check_encoding($name, 'UTF-8')) {
-            return ['error' => 'error_group_name_required', 'values' => $values];
+            return $fail('error_group_name_required');
         }
 
         if (preg_match('/[\p{C}]/u', $name)) {
-            return ['error' => 'error_group_name_invalid', 'values' => $values];
+            return $fail('error_group_name_invalid');
         }
 
         if (mb_strlen($name) < self::NAME_MIN || mb_strlen($name) > self::NAME_MAX) {
-            return ['error' => 'error_group_name_length', 'values' => $values];
+            return $fail('error_group_name_length');
         }
 
         if ($sortRaw === '') {
@@ -93,7 +105,11 @@ class AttributeGroupService
         } elseif (preg_match('/^-?\d{1,6}$/', $sortRaw) && abs((int) $sortRaw) <= self::SORT_LIMIT) {
             $sort = (int) $sortRaw;
         } else {
-            return ['error' => 'error_sort_invalid', 'values' => $values];
+            return $fail('error_sort_invalid');
+        }
+
+        if ($translated['errors'] !== []) {
+            return $fail('form_has_errors');
         }
 
         $query = AttributeGroup::where('name', '=', $name);
@@ -103,7 +119,7 @@ class AttributeGroupService
         }
 
         if ($query->count() > 0) {
-            return ['error' => 'error_group_name_taken', 'values' => $values];
+            return ['error' => 'error_group_name_taken', 'values' => $values, 'translation_errors' => []];
         }
 
         $group = $existing ?? new AttributeGroup();
@@ -111,18 +127,21 @@ class AttributeGroupService
         $group->sort_order = $sort;
 
         try {
-            $group->save();
+            TransactionManager::transaction(function () use ($group, $translated): void {
+                $group->save();
+                $this->translations->save(TranslationSchema::ATTRIBUTE_GROUP, (int) $group->id, $translated['rows']);
+            });
         } catch (\RuntimeException $e) {
             $previous = $e->getPrevious();
 
             if ($previous instanceof \PDOException && (int) ($previous->errorInfo[1] ?? 0) === 1062) {
-                return ['error' => 'error_group_name_taken', 'values' => $values];
+                return ['error' => 'error_group_name_taken', 'values' => $values, 'translation_errors' => []];
             }
 
             throw $e;
         }
 
-        return ['error' => null, 'values' => $values];
+        return ['error' => null, 'values' => $values, 'translation_errors' => []];
     }
 
     /** Attributes of a deleted group become "without group" (the database sets group_id to NULL). */

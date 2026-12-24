@@ -2,6 +2,7 @@
 
 namespace App\Seo\Sitemap;
 
+use App\Http\LocaleUrl;
 use App\Models\Category;
 use App\Models\ContentPage;
 use App\Models\Product;
@@ -27,7 +28,7 @@ final class SitemapGenerator
     private const BATCH = 2000;
     private const NS = 'http://www.sitemaps.org/schemas/sitemap/0.9';
 
-    public function __construct(private string $directory, private int $limit = self::LIMIT)
+    public function __construct(private string $directory, private int $limit = self::LIMIT, private ?LocaleUrl $urls = null)
     {
         if ($this->limit < 1 || $this->limit > self::LIMIT) {
             throw new \InvalidArgumentException('Sitemap limit must be between 1 and ' . self::LIMIT . '.');
@@ -53,7 +54,9 @@ final class SitemapGenerator
                 $writer = new SitemapPartWriter($this->directory, 'sitemap-' . $type, $this->limit);
 
                 foreach ($this->entries($type, $siteUrl) as $entry) {
-                    $writer->add($entry['loc'], $entry['lastmod']);
+                    foreach ($this->variants($entry['loc'], $siteUrl) as $loc => $alternates) {
+                        $writer->add($loc, $entry['lastmod'], $alternates);
+                    }
                 }
 
                 foreach ($writer->finish() as $part) {
@@ -76,6 +79,29 @@ final class SitemapGenerator
         $this->removeStale($written);
 
         return ['time' => gmdate('c'), 'urls' => $total, 'files' => $files];
+    }
+
+    /**
+     * The address of a page in every language, each listing all of them.
+     *
+     * @return array<string,array<string,string>> address => hreflang => address
+     */
+    private function variants(string $loc, string $siteUrl): array
+    {
+        if ($this->urls === null || $this->urls->languages() === []) {
+            return [$loc => []];
+        }
+
+        $path = substr($loc, strlen($siteUrl));
+        $alternates = [];
+
+        foreach ([$this->urls->main(), ...$this->urls->languages()] as $code) {
+            $alternates[$code] = $siteUrl . $this->urls->add($path, $code);
+        }
+
+        $alternates['x-default'] = $loc;
+
+        return array_fill_keys(array_values($alternates), $alternates);
     }
 
     /** @return \Generator<int,array{loc: string, lastmod: ?string}> */

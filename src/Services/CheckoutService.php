@@ -1,7 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
+use App\Translation\CatalogTranslator;
+use App\Translation\TranslationSchema;
 use App\Cart\CartRepository;
 use App\Checkout\CheckoutRejected;
 use App\Checkout\Outcome;
@@ -49,6 +53,7 @@ class CheckoutService
         private StoreInfo $store,
         private CartRepository $carts,
         private \App\Payment\GatewayRegistry $gateways,
+        private ?CatalogTranslator $catalog = null,
     ) {
     }
 
@@ -343,7 +348,11 @@ class CheckoutService
     {
         $options = [];
 
-        foreach ($this->delivery->available($country !== '' ? $country : null) as $method) {
+        // shown in the visitor's language; the order itself keeps the main-language name (it reads the method anew)
+        $methods = $this->delivery->available($country !== '' ? $country : null);
+        $methods = $this->catalog?->rows(TranslationSchema::DELIVERY_METHOD, $methods, ['name' => 'name', 'description' => 'description', 'pickup_address' => 'pickup_address']) ?? $methods;
+
+        foreach ($methods as $method) {
             $fields = [];
 
             foreach ($this->carriers->get($method['carrier'])->destinationFields() as $field) {
@@ -370,7 +379,10 @@ class CheckoutService
     /** @return array<int,array{id:int,name:string,description:string}> */
     public function paymentOptions(): array
     {
-        return array_map(fn (array $m): array => ['id' => $m['id'], 'name' => $m['name'], 'description' => $m['description']], $this->payments->available($this->currencies->current()->code));
+        $methods = $this->payments->available($this->currencies->current()->code);
+        $methods = $this->catalog?->rows(TranslationSchema::PAYMENT_METHOD, $methods, ['name' => 'name', 'description' => 'description']) ?? $methods;
+
+        return array_map(fn (array $m): array => ['id' => $m['id'], 'name' => $m['name'], 'description' => $m['description']], $methods);
     }
 
     /**

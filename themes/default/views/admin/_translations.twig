@@ -1,0 +1,75 @@
+{#
+    Translations of one record, one tab per language. Used inside a form; the form adds the script below with
+    {% include 'admin/_translations_script.twig' %} in its scripts block.
+
+    tr_languages : [{code, label}]            languages to translate into (none = nothing is shown)
+    tr_fields    : [{name, label, type, rows, max, recommended}]   label is a translation key; type is "input", "textarea", "html" (a small formatting editor) or "rich" (the same with pictures;
+                                                                   the form then needs data-upload-url and data-msg-upload-error)
+    tr_values    : {code: {field: text}}      what to show in the fields
+    tr_errors    : {"code.field": {code, params}}
+    tr_id        : prefix of the element ids (default "tr")
+#}
+{% import 'admin/_fields.twig' as f %}
+{% import '_icons.twig' as icons %}
+{% set tr_prefix = tr_id|default('tr') %}
+{% set tr_errors = tr_errors|default({}) %}
+{% set tr_values = tr_values|default({}) %}
+{% if tr_languages|length > 0 %}
+{% set bad_languages = tr_languages|filter(l => tr_errors|keys|filter(k => k starts with (l.code ~ '.'))|length > 0) %}
+{% set tr_active = bad_languages|length > 0 ? (bad_languages|first).code : (tr_languages|first).code %}
+<section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="{{ tr_prefix }}-title" data-translations>
+    <h2 id="{{ tr_prefix }}-title" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('translations_title') }}</h2>
+    <div class="p-5">
+        <p class="text-xs text-slate-500 mb-4">{{ translator.trans('translations_hint') }}</p>
+        <div class="flex flex-wrap gap-2 mb-5" role="tablist" aria-label="{{ translator.trans('translations_languages') }}">
+            {% for lang in tr_languages %}
+            {% set bad = lang in bad_languages %}
+            <button type="button" role="tab" id="{{ tr_prefix }}-tab-{{ lang.code }}" aria-controls="{{ tr_prefix }}-panel-{{ lang.code }}"
+                    aria-selected="{{ lang.code == tr_active ? 'true' : 'false' }}" tabindex="{{ lang.code == tr_active ? '0' : '-1' }}"
+                    class="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 {{ lang.code == tr_active ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 hover:bg-slate-50 ' ~ (bad ? 'border-red-500' : 'border-slate-300') }}">
+                {{ lang.label }}
+                <span class="inline-block h-2 rounded-full bg-emerald-500 hidden" style="width:.5rem" data-filled aria-hidden="true"></span>
+            </button>
+            {% endfor %}
+        </div>
+        {% for lang in tr_languages %}
+        <div id="{{ tr_prefix }}-panel-{{ lang.code }}" role="tabpanel" aria-labelledby="{{ tr_prefix }}-tab-{{ lang.code }}"{% if lang.code != tr_active %} class="hidden"{% endif %}>
+            {% for field in tr_fields %}
+            {% set fid = tr_prefix ~ '-' ~ lang.code ~ '-' ~ field.name %}
+            {% set fname = 'translations[' ~ lang.code ~ '][' ~ field.name ~ ']' %}
+            {% set err = tr_errors[lang.code ~ '.' ~ field.name] is defined ? translator.trans(tr_errors[lang.code ~ '.' ~ field.name].code, tr_errors[lang.code ~ '.' ~ field.name].params) : '' %}
+            {% set val = (tr_values[lang.code] is defined and tr_values[lang.code][field.name] is defined) ? tr_values[lang.code][field.name] : '' %}
+            {% if field.type == 'html' or field.type == 'rich' %}
+            <div class="mb-5" data-html-field>
+                <span id="{{ fid }}-label" class="block text-sm font-medium text-slate-700 mb-1">{{ translator.trans(field.label) }}</span>
+                <div class="rounded-md border shadow-sm focus-within:ring-2 {{ err ? 'border-red-500 focus-within:ring-red-500' : 'border-slate-300 focus-within:ring-blue-500' }}">
+                    <div class="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2" role="toolbar" aria-label="{{ translator.trans('content_editor_toolbar') }}">
+                        <button type="button" data-command="bold" class="editor-tool" aria-label="{{ translator.trans('content_bold') }}" title="{{ translator.trans('content_bold') }}"><strong>B</strong></button>
+                        <button type="button" data-command="italic" class="editor-tool" aria-label="{{ translator.trans('content_italic') }}" title="{{ translator.trans('content_italic') }}"><em>I</em></button>
+                        <button type="button" data-command="insertUnorderedList" class="editor-tool" aria-label="{{ translator.trans('content_bulleted_list') }}" title="{{ translator.trans('content_bulleted_list') }}">• {{ translator.trans('content_list') }}</button>
+                        <button type="button" data-command="insertOrderedList" class="editor-tool" aria-label="{{ translator.trans('product_numbered_list') }}" title="{{ translator.trans('product_numbered_list') }}">1. {{ translator.trans('content_list') }}</button>
+                        <button type="button" data-command="formatBlock" data-value="h2" class="editor-tool" aria-label="{{ translator.trans('content_heading') }}" title="{{ translator.trans('content_heading') }}">H2</button>
+                        <button type="button" data-command="formatBlock" data-value="p" class="editor-tool" aria-label="{{ translator.trans('content_paragraph') }}" title="{{ translator.trans('content_paragraph') }}">P</button>
+                        <button type="button" data-editor-link class="editor-tool" aria-label="{{ translator.trans('content_insert_link') }}" title="{{ translator.trans('content_insert_link') }}">{{ icons.icon('external', 'h-4 w-4') }}</button>
+                        {% if field.type == 'rich' %}
+                        <button type="button" data-tr-image class="editor-tool" aria-label="{{ translator.trans('content_upload_image') }}" title="{{ translator.trans('content_upload_image') }}">{{ icons.icon('image', 'h-4 w-4') }}</button>
+                        <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" data-tr-file aria-label="{{ translator.trans('content_upload_image') }}">
+                        {% endif %}
+                    </div>
+                    <div contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="{{ fid }}-label" data-html-editor data-link-prompt="{{ translator.trans('content_link_prompt') }}"
+                         class="product-editor min-h-48 max-h-[32rem] overflow-y-auto p-4 text-sm leading-7 text-slate-800 focus:outline-none">{{ val|raw }}</div>
+                </div>
+                <textarea id="{{ fid }}" name="{{ fname }}" class="hidden" aria-hidden="true" tabindex="-1">{{ val }}</textarea>
+                <p id="{{ fid }}-error" class="mt-1 text-sm text-red-600{% if not err %} hidden{% endif %}" role="alert">{{ err }}</p>
+            </div>
+            {% elseif field.type == 'textarea' %}
+                {{ f.textarea(fid, fname, translator.trans(field.label), val, err, {rows: field.rows|default(3), maxlength: field.max}, null, {max: field.max, recommended: field.recommended|default(0)}) }}
+            {% else %}
+                {{ f.input(fid, fname, translator.trans(field.label), val, err, {maxlength: field.max, autocomplete: 'off'}) }}
+            {% endif %}
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

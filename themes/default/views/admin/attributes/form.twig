@@ -87,6 +87,16 @@
                 </div>
             </section>
 
+            {% include 'admin/_translations.twig' with {
+                tr_languages: translation_languages,
+                tr_values: values.translations|default({}),
+                tr_errors: e.translations|default({}),
+                tr_fields: [
+                    {name: 'name', label: 'attribute_name', type: 'input', max: rules.name_max},
+                    {name: 'unit', label: 'attribute_unit', type: 'input', max: rules.unit_max}
+                ]
+            } %}
+
             <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="values-info" data-values-section>
                 <h2 id="values-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('attribute_values') }}</h2>
                 <div class="p-5">
@@ -149,6 +159,46 @@
                     <p id="new_values-error" class="mt-1 text-sm text-red-600{% if e.new_values is not defined %} hidden{% endif %}" role="alert">{{ e.new_values is defined ? translator.trans(e.new_values, {max: rules.new_values_max}) : '' }}</p>
                 </div>
             </section>
+
+            {% if translation_languages|length > 0 and values.value_rows is not empty %}
+            <section class="bg-white rounded-lg border border-slate-200 shadow-sm" aria-labelledby="value-translations-info" data-values-section>
+                <h2 id="value-translations-info" class="px-5 py-4 border-b border-slate-200 text-lg font-semibold text-slate-900">{{ translator.trans('attribute_value_translations_title') }}</h2>
+                <div class="p-5">
+                    <p class="text-xs text-slate-500 mb-4">{{ translator.trans('attribute_value_translations_hint') }}</p>
+                    {% set vt_errors = e.value_translations|default({}) %}
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="text-left text-slate-600 border-b border-slate-200">
+                                    <th scope="col" class="py-2 pr-3 font-semibold">{{ translator.trans('attribute_value_label') }}</th>
+                                    {% for lang in translation_languages %}
+                                    <th scope="col" class="py-2 pr-3 font-semibold">{{ lang.label }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in values.value_rows %}
+                                <tr class="border-b border-slate-100 last:border-0">
+                                    <td class="py-2 pr-3 align-top pt-3 text-slate-700">{{ row.label }}</td>
+                                    {% for lang in translation_languages %}
+                                    {% set ekey = row.id ~ '.' ~ lang.code ~ '.label' %}
+                                    {% set has_error = vt_errors[ekey] is defined %}
+                                    <td class="py-2 pr-3 align-top">
+                                        <input type="text" name="value_translations[{{ row.id }}][{{ lang.code }}]" maxlength="{{ rules.label_max }}" autocomplete="off"
+                                               value="{{ values.value_translations[row.id][lang.code]['label']|default('') }}"
+                                               aria-label="{{ lang.label }}: {{ row.label }}" aria-invalid="{{ has_error ? 'true' : 'false' }}"
+                                               class="block w-full min-w-[8rem] rounded-md border px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ has_error ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                                        {% if has_error %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(vt_errors[ekey].code, vt_errors[ekey].params) }}</p>{% endif %}
+                                    </td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+            {% endif %}
         </div>
 
         <div class="space-y-6">
@@ -184,19 +234,20 @@
 {% endblock %}
 
 {% block scripts %}
+{% include 'admin/_translations_script.twig' %}
 <script nonce="{{ csp_nonce() }}">
 (function () {
     var form = document.querySelector('[data-attribute-form]');
     var select = form.querySelector('[data-type-select]');
     var valueTypes = form.dataset.valueTypes.split(',');
     var numberConfig = form.querySelector('[data-number-config]');
-    var valuesSection = form.querySelector('[data-values-section]');
+    var valuesSections = form.querySelectorAll('[data-values-section]');
 
     // The unit / decimals belong to number attributes, the value list to choice attributes.
     function sync() {
         var type = select.value;
         numberConfig.classList.toggle('hidden', type !== 'number');
-        valuesSection.classList.toggle('hidden', valueTypes.indexOf(type) === -1);
+        valuesSections.forEach(function (section) { section.classList.toggle('hidden', valueTypes.indexOf(type) === -1); });
         form.querySelectorAll('[data-type-help]').forEach(function (help) { help.classList.toggle('hidden', help.dataset.typeHelp !== type); });
     }
     select.addEventListener('change', sync);

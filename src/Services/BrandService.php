@@ -1,10 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Brand;
 use App\Support\Slugger;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
+use CoreCommerce\Core\TransactionManager;
 
 /**
  * Brands (manufacturers) dictionary. A brand is required for every product; the slug is generated from the name.
@@ -14,6 +19,10 @@ class BrandService
 {
     public const NAME_MIN = 2;
     public const NAME_MAX = 150;
+
+    public function __construct(private TranslationForm $translations)
+    {
+    }
 
     /**
      * @return array<int, array{brand: Brand, products: int}> sorted by name
@@ -42,29 +51,35 @@ class BrandService
     }
 
     /**
-     * @return array{error: ?string, values: array{name: string}}
+     * @return array{error: ?string, values: array{name: string, translations: array<string, array<string, ?string>>}, translation_errors: array<string, array{code: string, params: array<string, int|string>}>}
+     *   translation_errors: "<language>.name" => translation key and its values (error is then 'form_has_errors')
      */
     public function save(array $input, ?Brand $existing = null): array
     {
         $name = is_string($input['name'] ?? null) ? trim(preg_replace('/\s+/u', ' ', $input['name']) ?? '') : '';
-        $values = ['name' => $name];
+        $translated = $this->translations->clean(TranslationSchema::BRAND, $input['translations'] ?? null);
+        $values = ['name' => $name, 'translations' => $translated['rows']];
 
         if ($name === '' || !mb_check_encoding($name, 'UTF-8')) {
-            return ['error' => 'error_brand_name_required', 'values' => $values];
+            return ['error' => 'error_brand_name_required', 'values' => $values, 'translation_errors' => $translated['errors']];
         }
 
         if (preg_match('/[\p{C}]/u', $name)) {
-            return ['error' => 'error_brand_name_invalid', 'values' => $values];
+            return ['error' => 'error_brand_name_invalid', 'values' => $values, 'translation_errors' => $translated['errors']];
         }
 
         if (mb_strlen($name) < self::NAME_MIN || mb_strlen($name) > self::NAME_MAX) {
-            return ['error' => 'error_brand_name_length', 'values' => $values];
+            return ['error' => 'error_brand_name_length', 'values' => $values, 'translation_errors' => $translated['errors']];
+        }
+
+        if ($translated['errors'] !== []) {
+            return ['error' => 'form_has_errors', 'values' => $values, 'translation_errors' => $translated['errors']];
         }
 
         $ignoreId = $existing !== null ? (int) $existing->id : null;
 
         if ($this->exists('name', $name, $ignoreId)) {
-            return ['error' => 'error_brand_name_taken', 'values' => $values];
+            return ['error' => 'error_brand_name_taken', 'values' => $values, 'translation_errors' => []];
         }
 
         $brand = $existing ?? new Brand();
@@ -76,18 +91,21 @@ class BrandService
         }
 
         try {
-            $brand->save();
+            TransactionManager::transaction(function () use ($brand, $translated): void {
+                $brand->save();
+                $this->translations->save(TranslationSchema::BRAND, (int) $brand->id, $translated['rows']);
+            });
         } catch (\RuntimeException $e) {
             $previous = $e->getPrevious();
 
             if ($previous instanceof \PDOException && (int) ($previous->errorInfo[1] ?? 0) === 1062) {
-                return ['error' => 'error_brand_name_taken', 'values' => $values];
+                return ['error' => 'error_brand_name_taken', 'values' => $values, 'translation_errors' => []];
             }
 
             throw $e;
         }
 
-        return ['error' => null, 'values' => $values];
+        return ['error' => null, 'values' => $values, 'translation_errors' => []];
     }
 
     /** @return ?string translation key of the reason why the brand was not deleted */

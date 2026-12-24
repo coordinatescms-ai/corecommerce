@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * The one bootstrap of everything that runs from the command line: bin/console, cron_manager.php and scripts/cron/*.php.
  * Include it from the top level of a script: `$app = require dirname(__DIR__) . '/bootstrap/cron.php';`
@@ -35,6 +37,7 @@ try {
 
 DeliveryServiceProvider::register($app);
 \App\Integration\IntegrationServiceProvider::register($app);
+\App\Translation\TranslationServiceProvider::register($app);
 CronServiceProvider::register($app);
 \App\Mail\MailServiceProvider::register($app);
 \App\Modules\ModuleLoader::register($app, MODULES_PATH);

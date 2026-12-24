@@ -1,9 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\ContentPage;
 use App\Support\Slugger;
+use App\Translation\ContentLocale;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\ColumnValidator;
 use CoreCommerce\Core\Database\Connection;
 use CoreCommerce\Core\TransactionManager;
@@ -19,8 +24,11 @@ final class ContentPageService
     public const META_DESCRIPTION_MAX = 500;
     public const SORT_LIMIT = 100000;
 
-    public function __construct(private RichContentSanitizer $sanitizer)
-    {
+    public function __construct(
+        private RichContentSanitizer $sanitizer,
+        private ?TranslationForm $translations = null,
+        private ?ContentLocale $content = null
+    ) {
     }
 
     /** @return array<int,array{name:string,pages:array}> */
@@ -59,7 +67,57 @@ final class ContentPageService
             $groups[$key]['pages'][] = $page;
         }
 
-        return array_values($groups);
+        return $this->localized(array_values($groups));
+    }
+
+    /**
+     * The menu titles in the visitor's language. The order and the grouping stay those of the main language; a group is
+     * shown under the first translated group name found among its pages.
+     *
+     * @param array<int,array{name:string,pages:array}> $groups
+     * @return array<int,array{name:string,pages:array}>
+     */
+    private function localized(array $groups): array
+    {
+        $locale = $this->content?->locale();
+
+        if ($locale === null || $groups === []) {
+            return $groups;
+        }
+
+        $table = Connection::getQuotedTableName('content_page_translations');
+        // only the two short texts: the menu is built on every page, the page texts are not needed for it
+        $statement = Connection::getInstance()->prepare("SELECT page_id, title, group_name FROM {$table} WHERE locale = ?");
+        $statement->execute([$locale]);
+        $texts = [];
+
+        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $texts[(int) $row['page_id']] = $row;
+        }
+
+        foreach ($groups as $i => $group) {
+            $name = null;
+
+            foreach ($group['pages'] as $page) {
+                $row = $texts[(int) $page->id] ?? null;
+
+                if ($row === null) {
+                    continue;
+                }
+
+                if ((string) $row['title'] !== '') {
+                    $page->title = $row['title'];
+                }
+
+                if ($name === null && (string) $row['group_name'] !== '') {
+                    $name = (string) $row['group_name'];
+                }
+            }
+
+            $groups[$i]['name'] = $name ?? $group['name'];
+        }
+
+        return $groups;
     }
 
     /** @return string[] distinct group names for the admin selector */
@@ -133,6 +191,13 @@ final class ContentPageService
             $errors['sort_order'] = 'error_sort_invalid';
         }
 
+        $translations = $this->translations?->clean(TranslationSchema::CONTENT_PAGE, $input['translations'] ?? null) ?? ['rows' => [], 'errors' => []];
+        $values['translations'] = $translations['rows'];
+
+        if ($translations['errors'] !== []) {
+            $errors['translations'] = $translations['errors'];
+        }
+
         if ($errors !== []) {
             return ['page' => null, 'errors' => $errors, 'values' => $values];
         }
@@ -148,7 +213,13 @@ final class ContentPageService
         $page->is_published = $values['is_published'] ? 1 : 0;
 
         try {
-            TransactionManager::transaction(static fn () => $page->save());
+            TransactionManager::transaction(function () use ($page, $translations): void {
+                $page->save();
+
+                if ($translations['rows'] !== []) {
+                    $this->translations?->save(TranslationSchema::CONTENT_PAGE, (int) $page->id, $translations['rows']);
+                }
+            });
         } catch (\RuntimeException $e) {
             $previous = $e->getPrevious();
 

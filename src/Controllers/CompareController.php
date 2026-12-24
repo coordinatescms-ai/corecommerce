@@ -1,10 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
 use App\Compare\CompareService;
 use App\Compare\CompareStore;
-use App\Models\Category;
 use App\Models\Product;
 use App\Services\CategoryCatalog;
 use CoreCommerce\Controllers\BaseController;
@@ -36,7 +37,8 @@ class CompareController extends BaseController
 
         if ($products !== []) {
             $root = $store->categoryKey($products[0]);      // the main category the whole list belongs to
-            $category = $root > 0 ? Category::find($root) : null;
+            // from the catalog: the name is in the visitor's language
+            $category = $root > 0 ? $this->make(CategoryCatalog::class)->find($root) : null;
         }
 
         $notice = $_SESSION['compare_notice'] ?? null;

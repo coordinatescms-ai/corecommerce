@@ -83,7 +83,7 @@ final class DeliveryServiceProvider
 
         $c->singleton(DeliverySettingsService::class, fn ($c) => new DeliverySettingsService($c->make(SettingsService::class)));
         $c->singleton(CarrierSettingsService::class, fn ($c) => new CarrierSettingsService($c->make(CarrierRegistry::class), $c->make(SettingsService::class), $c->make(DeliveryMethodService::class)));
-        $c->singleton(DeliveryMethodService::class, fn ($c) => new DeliveryMethodService($c->make(CarrierRegistry::class), $c->make(\App\Services\CurrencyService::class)));
+        $c->singleton(DeliveryMethodService::class, fn ($c) => new DeliveryMethodService($c->make(CarrierRegistry::class), $c->make(\App\Services\CurrencyService::class), $c->make(\App\Translation\TranslationForm::class)));
         $c->singleton(DirectoryService::class, fn ($c) => new DirectoryService($c->make(CarrierRegistry::class), $c->make(CacheInterface::class)));
         $c->singleton(QuoteService::class, fn ($c) => new QuoteService($c->make(CarrierRegistry::class), $c->make(CacheInterface::class)));
         $c->singleton(ShipmentService::class, fn ($c) => new ShipmentService(

@@ -113,6 +113,8 @@ class HomeBannerController extends BaseController
             'errors' => $errors,
             'params' => $params,
             'locales' => $labels,
+            'picture_languages' => $this->banners()->pictureLanguages(),
+            'language_pictures' => $this->languagePictures($banner),
             'sizes' => HomeBannerService::SIZES,
             'alt_max' => HomeBannerService::ALT_MAX,
             'link_max' => HomeBannerService::LINK_MAX,
@@ -121,6 +123,18 @@ class HomeBannerController extends BaseController
             'desktop_url' => $banner ? ProductImageProcessor::bannerUrl((string) $banner->desktop_image) : null,
             'mobile_url' => $banner && $banner->mobile_image ? ProductImageProcessor::bannerUrl((string) $banner->mobile_image) : null,
         ]);
+    }
+
+    /** @return array<string, array{desktop: ?string, mobile: ?string}> language => URLs of its own pictures */
+    private function languagePictures(?HomeBanner $banner): array
+    {
+        $result = [];
+
+        foreach ($banner !== null ? $this->banners()->pictures((int) $banner->id) : [] as $code => $pictures) {
+            $result[$code] = array_map(static fn (?string $name): ?string => $name !== null ? ProductImageProcessor::bannerUrl($name) : null, $pictures);
+        }
+
+        return $result;
     }
 
     private function findOrFail(mixed $id): HomeBanner

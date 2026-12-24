@@ -16,7 +16,7 @@ final class SitemapService
     private const MARK_BEGIN = '# BEGIN sitemap (managed automatically)';
     private const MARK_END = '# END sitemap';
 
-    public function __construct(private SettingsService $settings, private StoreInfo $store, private string $publicPath)
+    public function __construct(private SettingsService $settings, private StoreInfo $store, private string $publicPath, private ?\App\Http\LocaleUrl $urls = null)
     {
     }
 
@@ -33,7 +33,7 @@ final class SitemapService
             throw new \RuntimeException('sitemap_error_no_site_url');
         }
 
-        $report = (new SitemapGenerator($this->publicPath, $limit ?? SitemapGenerator::LIMIT))->generate($site);
+        $report = (new SitemapGenerator($this->publicPath, $limit ?? SitemapGenerator::LIMIT, $this->urls))->generate($site);
         $report['robots'] = $this->updateRobots($site);
         $this->settings->setMany([self::SETTING => json_encode($report, JSON_UNESCAPED_SLASHES)]);
 
@@ -169,6 +169,20 @@ final class SitemapService
         return $xml === false ? null : $xml;
     }
 
+    /** The private pages stay closed to crawlers under every language address too (lines of the "User-agent: *" group). */
+    private function languageRules(): string
+    {
+        $rules = '';
+
+        foreach ($this->urls?->languages() ?? [] as $code) {
+            foreach (['cart', 'checkout', 'login', 'register', 'forgot-password', 'reset-password', 'profile', 'orders', 'wishlist', 'compare', 'search'] as $page) {
+                $rules .= 'Disallow: /' . $code . '/' . $page . "\n";
+            }
+        }
+
+        return $rules;
+    }
+
     private function robotsMentions(?string $site): bool
     {
         $path = $this->publicPath . '/robots.txt';
@@ -184,7 +198,7 @@ final class SitemapService
     private function updateRobots(string $site): bool
     {
         $path = $this->publicPath . '/robots.txt';
-        $block = self::MARK_BEGIN . "\nSitemap: " . $site . '/' . SitemapGenerator::INDEX_FILE . "\n" . self::MARK_END . "\n";
+        $block = self::MARK_BEGIN . "\n" . $this->languageRules() . 'Sitemap: ' . $site . '/' . SitemapGenerator::INDEX_FILE . "\n" . self::MARK_END . "\n";
         $current = is_file($path) ? (string) file_get_contents($path) : $this->defaultRobots();
         $pattern = '/' . preg_quote(self::MARK_BEGIN, '/') . '.*?' . preg_quote(self::MARK_END, '/') . '\R?/s';
         $next = preg_match($pattern, $current) === 1

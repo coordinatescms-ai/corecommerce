@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Http\LocaleUrl;
 use CoreCommerce\Controllers\BaseController;
 use App\Support\LocalePolicy;
 use CoreCommerce\Core\RouteLoader;
@@ -35,7 +36,9 @@ class LocaleController extends BaseController
             'samesite' => 'Lax',
         ]);
 
-        $this->redirect($this->returnPath());
+        // the same page at the address of the chosen language
+        $urls = $this->make(LocaleUrl::class);
+        $this->redirect($urls->add($urls->split($this->returnPath())[1], $locale));
     }
 
     /**
@@ -57,6 +60,7 @@ class LocaleController extends BaseController
             return '/';
         }
 
+        $path = $this->make(LocaleUrl::class)->split($path)[1];
         $route = RouteLoader::match('GET', $path);
 
         if ($route === null || str_starts_with((string) parse_url($path, PHP_URL_PATH), '/locale/')) {

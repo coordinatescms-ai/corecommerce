@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
 use CoreCommerce\Controllers\BaseController;
 use App\Cart\CartStore;
+use App\Cart\CartTranslator;
 use App\Inventory\InventoryInterface;
 use App\Models\Product;
 use App\Services\CartPriceService;
@@ -20,6 +23,8 @@ class CartController extends BaseController
     public function index()
     {
         $cart = $this->priced($this->getCart());
+        // shown in the visitor's language; this copy is never saved (the cart keeps the shop's main language)
+        $cart['items'] = $this->make(CartTranslator::class)->cartItems($cart['items']);
 
         $this->view('cart', [
             'cart' => $cart,
@@ -270,7 +275,10 @@ class CartController extends BaseController
         // What the shop can really sell now: a SKU that is gone or has less stock than the cart asks for blocks the order until the buyer fixes the line.
         $blocked = false;
 
-        foreach ($this->make(CheckoutService::class)->lines($cart) as $index => $line) {
+        // names in the problem messages are in the visitor's language
+        $translator = $this->make(CartTranslator::class);
+
+        foreach ($translator->checkoutLines($this->make(CheckoutService::class)->lines($cart)) as $index => $line) {
             $cart['items'][$index]['available'] = $line['available'];
 
             if ($line['problem'] !== null) {

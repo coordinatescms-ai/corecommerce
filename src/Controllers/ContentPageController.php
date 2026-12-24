@@ -1,10 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
 use App\Models\ContentPage;
 use App\Services\ContentPageService;
 use App\Services\SeoService;
+use App\Translation\CatalogTranslator;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Controllers\BaseController;
 
 final class ContentPageController extends BaseController
@@ -19,6 +23,7 @@ final class ContentPageController extends BaseController
             return;
         }
 
+        $this->make(CatalogTranslator::class)->model(TranslationSchema::CONTENT_PAGE, $page);
         $content = $this->make(ContentPageService::class)->sanitize((string) $page->content);
         $this->view('content/page', [
             'page' => $page,

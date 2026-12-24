@@ -1,10 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Delivery\CarrierRegistry;
 use App\Support\Money;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
+use CoreCommerce\Core\TransactionManager;
 
 /** Delivery methods the shop offers (table delivery_methods). A method = a name for the buyer + a carrier (strategy) + a flat price. */
 class DeliveryMethodService
@@ -15,7 +20,7 @@ class DeliveryMethodService
     public const SORT_MAX = 9999;
     public const PICKUP_CARRIER = 'pickup';
 
-    public function __construct(private CarrierRegistry $carriers, private ?CurrencyService $currencies = null)
+    public function __construct(private CarrierRegistry $carriers, private ?CurrencyService $currencies = null, private ?TranslationForm $translations = null)
     {
     }
 
@@ -127,6 +132,13 @@ class DeliveryMethodService
             $params['sort_order'] = ['max' => self::SORT_MAX];
         }
 
+        $translations = $this->translations?->clean(TranslationSchema::DELIVERY_METHOD, $input['translations'] ?? null) ?? ['rows' => [], 'errors' => []];
+        $values['translations'] = $translations['rows'];
+
+        if ($translations['errors'] !== []) {
+            $errors['translations'] = $translations['errors'];
+        }
+
         if ($errors !== []) {
             return ['saved' => false, 'id' => $id, 'errors' => $errors, 'params' => $params, 'values' => $values];
         }
@@ -138,12 +150,18 @@ class DeliveryMethodService
             $values['pickup_address'] !== '' ? $values['pickup_address'] : null, $values['price'], (int) $values['sort_order'], $values['is_enabled'] ? 1 : 0,
         ];
 
-        if ($id === null) {
-            $pdo->prepare("INSERT INTO {$table} (name, description, carrier, pickup_address, price, sort_order, is_enabled) VALUES (?, ?, ?, ?, ?, ?, ?)")->execute($args);
-            $id = (int) $pdo->lastInsertId();
-        } else {
-            $pdo->prepare("UPDATE {$table} SET name = ?, description = ?, carrier = ?, pickup_address = ?, price = ?, sort_order = ?, is_enabled = ? WHERE id = ?")->execute([...$args, $id]);
-        }
+        TransactionManager::transaction(function () use ($pdo, $table, $args, $translations, &$id): void {
+            if ($id === null) {
+                $pdo->prepare("INSERT INTO {$table} (name, description, carrier, pickup_address, price, sort_order, is_enabled) VALUES (?, ?, ?, ?, ?, ?, ?)")->execute($args);
+                $id = (int) $pdo->lastInsertId();
+            } else {
+                $pdo->prepare("UPDATE {$table} SET name = ?, description = ?, carrier = ?, pickup_address = ?, price = ?, sort_order = ?, is_enabled = ? WHERE id = ?")->execute([...$args, $id]);
+            }
+
+            if ($translations['rows'] !== []) {
+                $this->translations?->save(TranslationSchema::DELIVERY_METHOD, $id, $translations['rows']);
+            }
+        });
 
         return ['saved' => true, 'id' => $id, 'errors' => [], 'params' => [], 'values' => $values];
     }

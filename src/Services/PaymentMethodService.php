@@ -1,9 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Payment\GatewayRegistry;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
+use CoreCommerce\Core\TransactionManager;
 
 /** Payment methods the shop offers (table payment_methods): a name for the buyer + a payment gateway. */
 class PaymentMethodService
@@ -13,7 +18,7 @@ class PaymentMethodService
     public const SORT_MAX = 9999;
     public const DEFAULT_GATEWAY = 'offline';
 
-    public function __construct(private GatewayRegistry $gateways)
+    public function __construct(private GatewayRegistry $gateways, private ?TranslationForm $translations = null)
     {
     }
 
@@ -107,6 +112,13 @@ class PaymentMethodService
             $params['sort_order'] = ['max' => self::SORT_MAX];
         }
 
+        $translations = $this->translations?->clean(TranslationSchema::PAYMENT_METHOD, $input['translations'] ?? null) ?? ['rows' => [], 'errors' => []];
+        $values['translations'] = $translations['rows'];
+
+        if ($translations['errors'] !== []) {
+            $errors['translations'] = $translations['errors'];
+        }
+
         if ($errors !== []) {
             return ['saved' => false, 'id' => $id, 'errors' => $errors, 'params' => $params, 'values' => $values];
         }
@@ -115,12 +127,18 @@ class PaymentMethodService
         $pdo = Connection::getInstance();
         $args = [$values['name'], $values['description'] !== '' ? $values['description'] : null, $values['gateway'], (int) $values['sort_order'], $values['is_enabled'] ? 1 : 0];
 
-        if ($id === null) {
-            $pdo->prepare("INSERT INTO {$table} (name, description, gateway, sort_order, is_enabled) VALUES (?, ?, ?, ?, ?)")->execute($args);
-            $id = (int) $pdo->lastInsertId();
-        } else {
-            $pdo->prepare("UPDATE {$table} SET name = ?, description = ?, gateway = ?, sort_order = ?, is_enabled = ? WHERE id = ?")->execute([...$args, $id]);
-        }
+        TransactionManager::transaction(function () use ($pdo, $table, $args, $translations, &$id): void {
+            if ($id === null) {
+                $pdo->prepare("INSERT INTO {$table} (name, description, gateway, sort_order, is_enabled) VALUES (?, ?, ?, ?, ?)")->execute($args);
+                $id = (int) $pdo->lastInsertId();
+            } else {
+                $pdo->prepare("UPDATE {$table} SET name = ?, description = ?, gateway = ?, sort_order = ?, is_enabled = ? WHERE id = ?")->execute([...$args, $id]);
+            }
+
+            if ($translations['rows'] !== []) {
+                $this->translations?->save(TranslationSchema::PAYMENT_METHOD, $id, $translations['rows']);
+            }
+        });
 
         return ['saved' => true, 'id' => $id, 'errors' => [], 'params' => [], 'values' => $values];
     }

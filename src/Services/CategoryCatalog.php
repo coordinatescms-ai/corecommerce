@@ -1,8 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Category;
+use App\Translation\CatalogTranslator;
+use App\Translation\TranslationSchema;
 
 /**
  * Public (storefront) view of the category tree.
@@ -22,6 +26,10 @@ class CategoryCatalog
     private array $childrenOf = [];
     /** @var int[] */
     private array $rootIds = [];
+
+    public function __construct(private CatalogTranslator $translator)
+    {
+    }
 
     /**
      * @return Category[] ordered by name
@@ -205,7 +213,8 @@ class CategoryCatalog
             return;
         }
 
-        $all = Category::all();
+        // names and texts in the language of the visitor; the order of the tree follows the shown names
+        $all = $this->translator->models(TranslationSchema::CATEGORY, Category::all());
         usort($all, fn ($a, $b) => strnatcasecmp((string) $a->name, (string) $b->name) ?: ((int) $a->id <=> (int) $b->id));
 
         $this->byId = [];

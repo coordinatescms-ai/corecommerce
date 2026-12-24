@@ -197,6 +197,12 @@ class DeliveryController extends BaseController
 
     private function methodPage(?array $method, array $values, array $errors = [], array $params = []): void
     {
+        $translations = $this->make(\App\Translation\TranslationForm::class);
+
+        if ($method !== null && !isset($values['translations'])) {
+            $values['translations'] = $translations->stored(\App\Translation\TranslationSchema::DELIVERY_METHOD, (int) $method['id']);
+        }
+
         $translator = $this->make('translator');
         $carriers = [];
 
@@ -212,6 +218,7 @@ class DeliveryController extends BaseController
         $this->view('admin/settings/delivery_method', [
             'user' => Auth::user(),
             'active_tab' => 'delivery',
+            'translation_languages' => $translations->languages(),
             'method' => $method,
             'values' => $values,
             'errors' => $errors,

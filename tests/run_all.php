@@ -22,8 +22,11 @@ $plain = [
     'tests/Licensing/license.php',
     'tests/Licensing/plugin_updates.php',
     'tests/Http/local_url.php',
+    'tests/Http/locale_url.php',
+    'tests/Http/request_pipeline.php',
     'tests/I18n/locale_packs.php',
     'tests/I18n/language_pack_installer.php',
+    'tests/I18n/lang_keys.php',
     'tests/Themes/minimal_theme.php',
     'tests/Security/client_ip.php',
     'tests/Security/sanitizers.php',
@@ -44,7 +47,14 @@ $plain = [
 ];
 
 $database = [
+    'tests/Catalog/admin_product_list.php',
     'tests/Import/product_import.php',
+    'tests/Translation/catalog_translations.php',
+    'tests/Translation/content_translations.php',
+    'tests/Translation/category_translations.php',
+    'tests/Translation/dictionary_translations.php',
+    'tests/Translation/product_translations.php',
+    'tests/Translation/storefront_translations.php',
     'plugins/abandoned-carts/tests/run.php',
     'plugins/paypal/tests/shop.php',
     'plugins/prom-ua/tests/orders.php',

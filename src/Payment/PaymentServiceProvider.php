@@ -21,7 +21,7 @@ final class PaymentServiceProvider
         $c->singleton(PaymentSettings::class, fn ($c) => new PaymentSettings($c->make(SettingsService::class)));
         $c->singleton(PaymentSettingsInterface::class, fn ($c) => $c->make(PaymentSettings::class));
         $c->singleton(GatewaySettingsService::class, fn ($c) => new GatewaySettingsService($c->make(GatewayRegistry::class), $c->make(SettingsService::class), $c->make(PaymentSettings::class)));
-        $c->singleton(PaymentMethodService::class, fn ($c) => new PaymentMethodService($c->make(GatewayRegistry::class)));
+        $c->singleton(PaymentMethodService::class, fn ($c) => new PaymentMethodService($c->make(GatewayRegistry::class), $c->make(\App\Translation\TranslationForm::class)));
         $c->singleton(PaymentPlugins::class, fn ($c) => new PaymentPlugins($c->make(PluginRuntime::class), $c->make(GatewayRegistry::class), $c->make(PaymentSettings::class), $c->make(Translator::class)));
 
         // Gateways call the shop from outside (a webhook, the buyer coming back): no CSRF token possible. A notification is protected by the gateway's signature,

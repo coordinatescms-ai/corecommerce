@@ -1,8 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Category;
+use App\Translation\CatalogTranslator;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
 
 /**
@@ -14,7 +18,7 @@ class CategoryCarouselService
 {
     public const LIMIT = 20;
 
-    public function __construct(private CategoryCatalog $catalog)
+    public function __construct(private CategoryCatalog $catalog, private CatalogTranslator $translator)
     {
     }
 
@@ -26,7 +30,7 @@ class CategoryCarouselService
         $marked = [];
 
         try {
-            $found = Category::where('show_in_carousel', '=', 1)->get();
+            $found = $this->translator->models(TranslationSchema::CATEGORY, Category::where('show_in_carousel', '=', 1)->get());
         } catch (\PDOException $e) {
             // the migration 2026_11_15_000003_category_carousel is not run yet: the home page must still open
             error_log('CategoryCarouselService: ' . $e->getMessage());

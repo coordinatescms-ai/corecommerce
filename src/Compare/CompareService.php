@@ -1,10 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Compare;
 
 use App\Models\Product;
 use App\Services\ProductDimensionService;
 use App\Services\StorefrontProductService;
+use App\Translation\TranslationSchema;
+use App\Translation\TranslationSql;
 use CoreCommerce\Core\Database\Connection;
 
 /**
@@ -13,7 +17,7 @@ use CoreCommerce\Core\Database\Connection;
  */
 class CompareService
 {
-    public function __construct(private StorefrontProductService $storefront, private ProductDimensionService $dimensions)
+    public function __construct(private StorefrontProductService $storefront, private ProductDimensionService $dimensions, private TranslationSql $sql)
     {
     }
 
@@ -82,7 +86,8 @@ class CompareService
         }
 
         $table = Connection::getQuotedTableName('brands');
-        $stmt = Connection::getInstance()->prepare("SELECT id, name FROM {$table} WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $tb = $this->sql->for(TranslationSchema::BRAND, 'b', 'bt');
+        $stmt = Connection::getInstance()->prepare("SELECT b.id, {$tb->col('name')} AS name FROM {$table} b {$tb->join()} WHERE b.id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')');
         $stmt->execute($ids);
 
         return array_map('strval', $stmt->fetchAll(\PDO::FETCH_KEY_PAIR));
@@ -111,11 +116,14 @@ class CompareService
         $values = Connection::getQuotedTableName('attribute_values');
 
         // No DISTINCT: MySQL refuses DISTINCT together with an ORDER BY column that is not in the select list (error 3065).
+        $ta = $this->sql->for(TranslationSchema::ATTRIBUTE, 'a', 'at');
+        $tg = $this->sql->for(TranslationSchema::ATTRIBUTE_GROUP, 'g', 'gt');
+        $tv = $this->sql->for(TranslationSchema::ATTRIBUTE_VALUE, 'v', 'vt');
         $stmt = $pdo->prepare(
-            "SELECT a.id, a.name, a.type, a.unit, a.number_scale, g.name AS group_name
-               FROM {$attributes} a LEFT JOIN {$groups} g ON g.id = a.group_id
+            "SELECT a.id, {$ta->col('name')} AS name, a.type, {$ta->col('unit')} AS unit, a.number_scale, {$tg->col('name')} AS group_name
+               FROM {$attributes} a{$ta->join()} LEFT JOIN {$groups} g ON g.id = a.group_id{$tg->join()}
               WHERE a.id IN (SELECT b.attribute_id FROM {$bindings} b WHERE b.product_id IN ({$in}) AND b.role = 'static')
-              ORDER BY g.sort_order IS NULL, g.sort_order, g.name, a.sort_order, a.name, a.id"
+              ORDER BY g.sort_order IS NULL, g.sort_order, {$tg->col('name')}, a.sort_order, {$ta->col('name')}, a.id"
         );
         $stmt->execute($ids);
         $defs = [];
@@ -129,7 +137,7 @@ class CompareService
 
         $out = [];
 
-        $choiceStmt = $pdo->prepare("SELECT c.product_id, c.attribute_id, v.label FROM {$choices} c JOIN {$values} v ON v.id = c.value_id AND v.attribute_id = c.attribute_id WHERE c.product_id IN ({$in}) ORDER BY v.sort_order, v.label");
+        $choiceStmt = $pdo->prepare("SELECT c.product_id, c.attribute_id, {$tv->col('label')} FROM {$choices} c JOIN {$values} v ON v.id = c.value_id AND v.attribute_id = c.attribute_id{$tv->join()} WHERE c.product_id IN ({$in}) ORDER BY v.sort_order, v.label");
         $choiceStmt->execute($ids);
         $labels = [];
 

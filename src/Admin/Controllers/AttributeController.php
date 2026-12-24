@@ -1,11 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Admin\Controllers;
 
 use App\Attributes\AttributeType;
 use App\Models\Attribute;
 use App\Services\AttributeService;
 use App\Services\CategoryService;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Controllers\BaseController;
 use CoreCommerce\Core\Http\Flash;
 use CoreCommerce\Core\Security\Auth;
@@ -99,6 +103,7 @@ class AttributeController extends BaseController
             'errors' => $errors,
             'type_options' => $types,
             'group_options' => $groups,
+            'translation_languages' => $this->make(TranslationForm::class)->languages(),
             'category_options' => $this->categoryOptions(),
             'value_types' => $hasValueTypes,
             'type_locked' => $attribute !== null && $service->isUsed((int) $attribute->id),
@@ -136,12 +141,15 @@ class AttributeController extends BaseController
             'name' => '', 'code' => '', 'type' => AttributeType::Select->value, 'unit' => '', 'number_scale' => '0',
             'group_raw' => '', 'new_group' => '', 'group_id' => null, 'is_filterable' => true, 'sort_order' => '0',
             'category_ids' => [], 'value_rows' => [], 'new_values' => '',
+            'translations' => [], 'value_translations' => [],
         ];
     }
 
     private function valuesOf(Attribute $attribute): array
     {
         $id = (int) $attribute->id;
+        $valueRows = $this->attributes()->valueRows($id);
+        $translations = $this->make(TranslationForm::class);
 
         return [
             'name' => (string) $attribute->name,
@@ -155,8 +163,10 @@ class AttributeController extends BaseController
             'is_filterable' => (int) $attribute->is_filterable === 1,
             'sort_order' => (string) (int) $attribute->sort_order,
             'category_ids' => $this->attributes()->categoryIds($id),
-            'value_rows' => $this->attributes()->valueRows($id),
+            'value_rows' => $valueRows,
             'new_values' => '',
+            'translations' => $translations->stored(TranslationSchema::ATTRIBUTE, $id),
+            'value_translations' => $translations->storedMany(TranslationSchema::ATTRIBUTE_VALUE, array_column($valueRows, 'id')),
         ];
     }
 

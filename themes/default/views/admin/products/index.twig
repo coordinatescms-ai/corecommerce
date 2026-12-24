@@ -15,10 +15,23 @@
     </div>
 </div>
 
-<form method="GET" action="/admin/products" class="mb-4 flex flex-col sm:flex-row gap-2 sm:max-w-xl" role="search">
+{% set filtered = search != '' or category != '' %}
+<form method="GET" action="/admin/products" class="mb-4 flex flex-wrap items-center gap-2" role="search" data-product-filter>
     <label for="q" class="sr-only">{{ translator.trans('product_search') }}</label>
     <input id="q" name="q" type="search" value="{{ search }}" maxlength="100" placeholder="{{ translator.trans('product_search') }}"
-           class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+           class="block w-full sm:max-w-xs rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    <label for="filter-category" class="sr-only">{{ translator.trans('product_category') }}</label>
+    <select id="filter-category" name="category" data-autosubmit class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <option value="">{{ translator.trans('admin_products_all_categories') }}</option>
+        <option value="none"{% if category == 'none' %} selected{% endif %}>{{ translator.trans('admin_products_no_category') }}</option>
+        {% for option in bulk_categories %}
+        <option value="{{ option.id }}"{% if category == option.id ~ '' %} selected{% endif %}>{% for i in 0..option.depth %}{% if not loop.first %}— {% endif %}{% endfor %}{{ option.name }}</option>
+        {% endfor %}
+    </select>
+    <label for="filter-per-page" class="text-sm text-slate-600">{{ translator.trans('admin_per_page') }}</label>
+    <select id="filter-per-page" name="per_page" data-autosubmit class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        {% for choice in per_page_choices %}<option value="{{ choice }}"{% if choice == per_page %} selected{% endif %}>{{ choice }}</option>{% endfor %}
+    </select>
     <button type="submit" class="rounded-md border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('search') }}</button>
 </form>
 
@@ -27,8 +40,8 @@
 <section class="bg-white rounded-lg border border-slate-200 shadow-sm">
     {% if rows is empty %}
     <div class="px-5 py-12 text-center">
-        <p class="text-slate-500 mb-4">{{ translator.trans(search != '' ? 'no_products_found' : 'no_products') }}</p>
-        {% if search == '' %}
+        <p class="text-slate-500 mb-4">{{ translator.trans(filtered ? 'no_products_found' : 'no_products') }}</p>
+        {% if not filtered %}
         <a href="/admin/products/create" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">{{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('admin_new_product') }}</a>
         {% endif %}
     </div>
@@ -89,7 +102,7 @@
     <nav class="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 text-sm" aria-label="{{ translator.trans('pagination') }}">
         <span class="text-slate-500">{{ translator.trans('pagination_summary', {page: page, pages: pages, total: total}) }}</span>
         <span class="flex gap-2">
-            {% set query = search != '' ? '&q=' ~ search|url_encode : '' %}
+            {% set query = (search != '' ? '&q=' ~ search|url_encode : '') ~ (category != '' ? '&category=' ~ category|url_encode : '') %}
             {% if page > 1 %}<a href="/admin/products?page={{ page - 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">&larr; {{ translator.trans('previous') }}</a>{% endif %}
             {% if page < pages %}<a href="/admin/products?page={{ page + 1 }}{{ query }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-100">{{ translator.trans('next') }} &rarr;</a>{% endif %}
         </span>
@@ -103,6 +116,9 @@
 
 {% block scripts %}
 <script nonce="{{ csp_nonce() }}">
+document.querySelectorAll('[data-product-filter] [data-autosubmit]').forEach(function (select) {
+    select.addEventListener('change', function () { select.form.submit(); });
+});
 document.querySelectorAll('form[data-confirm]').forEach(function (form) {
     form.addEventListener('submit', function (event) {
         if (!window.confirm(form.dataset.confirm)) event.preventDefault();

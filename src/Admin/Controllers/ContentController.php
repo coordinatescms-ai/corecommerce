@@ -5,6 +5,8 @@ namespace App\Admin\Controllers;
 use App\Models\ContentPage;
 use App\Services\ContentPageService;
 use App\Services\ImageUploader;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Controllers\BaseController;
 use CoreCommerce\Core\Http\Flash;
 use CoreCommerce\Core\Security\Auth;
@@ -90,7 +92,21 @@ final class ContentController extends BaseController
 
     private function form(?ContentPage $page, array $values, array $errors = []): void
     {
+        $translations = $this->make(TranslationForm::class);
+
+        if (!isset($values['translations'])) {
+            $values['translations'] = $page !== null ? $translations->stored(TranslationSchema::CONTENT_PAGE, (int) $page->id) : [];
+        }
+
+        // the editor shows this HTML as it is, so it is sanitized here as well
+        foreach ($values['translations'] as $locale => $fields) {
+            if (($fields['content'] ?? null) !== null) {
+                $values['translations'][$locale]['content'] = $this->pages()->sanitize((string) $fields['content']);
+            }
+        }
+
         $this->view('admin/content/form', [
+            'translation_languages' => $translations->languages(),
             'user' => Auth::user(),
             'page' => $page,
             'values' => $values,

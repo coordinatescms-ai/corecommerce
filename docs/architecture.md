@@ -35,15 +35,29 @@ project/
 
 ## One request, step by step
 
-`public/index.php` is the only entry point.
+`public/index.php` is the only entry point. It registers the logger and the error page, starts the application and hands the request to `App\Bootstrap\WebKernel`.
 
 1. `config.php` defines the paths, loads the Composer autoloader and `.env`, and builds the `$config` array.
 2. The logger and the last-resort error page are registered. If anything fails later, the visitor sees a short page and the details go to `storage/logs/php-errors.log`.
 3. `Application::bootstrap()` registers the core services in the container (templates, locale and translator, authentication, CSRF protection, admin guard, hooks, rules engine, UI library), connects the database layer and registers the core route middleware `auth`, `guest` and `admin`.
-4. Application services are registered, modules are registered and booted.
-5. Security: HTTPS redirect, HSTS and Content-Security-Policy from the admin settings, real client address (behind a proxy), session cookie flags.
-6. The active theme is applied, and the visitor's language is chosen.
-7. Routes are loaded from `src/routes.php` (plus the routes that plugins and modules register), the matching route runs its middleware, and the controller method is called through the container.
+4. `ShopServices` registers the shop's services and the modules.
+5. `RequestSecurity`: HTTPS redirect, HSTS and Content-Security-Policy from the admin settings, real client address (behind a proxy), session cookie flags.
+6. `ExtensionBoot`: carriers, payment plugins, modules (they add their routes) and integrations are started.
+7. `LocaleBootstrap`: time zone and language; the language code is taken off addresses such as `/de/...`.
+8. The routes of the controllers and `src/routes.php` are loaded and the address is matched.
+9. `ViewBootstrap`: active theme, template functions and the variables of every page. A variable reads the database only when a template uses it.
+10. Store status (503 while closed), CSRF check, then `RouteDispatcher` runs the middleware and the controller.
+
+| Class in `src/Bootstrap/` | Responsibility |
+|---|---|
+| `WebKernel` | The order of the steps; 404, 503, 413 and CSRF answers |
+| `ShopServices` | Services in the container |
+| `RequestSecurity` | Security headers, client address, session |
+| `ExtensionBoot` | Carriers, plugins, modules, integrations, sync queue |
+| `LocaleBootstrap` | Time zone and language |
+| `ViewBootstrap`, `TemplateFunctions` | Theme, template variables and functions |
+| `RouteDispatcher` | Middleware and controller |
+| `ThemePreviewBanner` | The bar shown while an administrator previews a theme |
 
 ## Layers
 

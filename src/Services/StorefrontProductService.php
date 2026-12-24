@@ -1,8 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Product;
+use App\Translation\CatalogTranslator;
+use App\Translation\TranslatedColumns;
+use App\Translation\TranslationSchema;
+use App\Translation\TranslationSql;
 use CoreCommerce\Core\Database\Connection;
 
 /**
@@ -12,7 +18,7 @@ use CoreCommerce\Core\Database\Connection;
  */
 class StorefrontProductService
 {
-    public function __construct(private ProductDimensionService $dimensions)
+    public function __construct(private ProductDimensionService $dimensions, private CatalogTranslator $translator, private TranslationSql $sql)
     {
     }
 
@@ -24,6 +30,8 @@ class StorefrontProductService
      */
     public function cards(array $products): array
     {
+        // the texts in the language of the visitor (the list is only shown, never saved)
+        $products = $this->translator->models(TranslationSchema::PRODUCT, $products);
         $ids = array_map(fn (Product $p) => (int) $p->id, $products);
         $images = $this->mainImages($ids);
         $ranges = $this->priceRanges($ids);
@@ -77,7 +85,8 @@ class StorefrontProductService
 
         if ($product->brand_id !== null) {
             $brands = Connection::getQuotedTableName('brands');
-            $stmt = $pdo->prepare("SELECT name FROM {$brands} WHERE id = ?");
+            $tb = $this->sql->for(TranslationSchema::BRAND, 'b', 'bt');
+            $stmt = $pdo->prepare("SELECT {$tb->col('name')} FROM {$brands} b {$tb->join()} WHERE b.id = ?");
             $stmt->execute([(int) $product->brand_id]);
             $name = $stmt->fetchColumn();
             $brand = $name === false ? null : (string) $name;
@@ -114,9 +123,10 @@ class StorefrontProductService
      */
     public function variantForCart(int $productId, int $variantId): ?array
     {
+        // the cart and the order keep the main language of the shop (App\Cart\CartTranslator translates what is shown)
         foreach ($this->variants($productId) as $variant) {
             if ($variant['id'] === $variantId) {
-                return $variant + ['labels' => $this->variantLabels($variantId)];
+                return $variant + ['labels' => $this->variantLabels($variantId, false)];
             }
         }
 
@@ -135,13 +145,16 @@ class StorefrontProductService
     }
 
     /** "Colour: White" lines of a SKU. @return string[] */
-    public function variantLabels(int $variantId): array
+    public function variantLabels(int $variantId, bool $translated = true): array
     {
         $o = Connection::getQuotedTableName('variant_option_values');
         $a = Connection::getQuotedTableName('attributes');
         $v = Connection::getQuotedTableName('attribute_values');
+        $ta = $translated ? $this->sql->for(TranslationSchema::ATTRIBUTE, 'a', 'at') : new TranslatedColumns(TranslationSchema::ATTRIBUTE, 'a', 'at', null);
+        $tv = $translated ? $this->sql->for(TranslationSchema::ATTRIBUTE_VALUE, 'v', 'vt') : new TranslatedColumns(TranslationSchema::ATTRIBUTE_VALUE, 'v', 'vt', null);
         $stmt = Connection::getInstance()->prepare(
-            "SELECT a.name, v.label FROM {$o} o JOIN {$a} a ON a.id = o.attribute_id JOIN {$v} v ON v.id = o.value_id AND v.attribute_id = o.attribute_id
+            "SELECT {$ta->col('name')} AS name, {$tv->col('label')} AS label FROM {$o} o JOIN {$a} a ON a.id = o.attribute_id{$ta->join()}
+              JOIN {$v} v ON v.id = o.value_id AND v.attribute_id = o.attribute_id{$tv->join()}
               WHERE o.variant_id = ? ORDER BY o.attribute_id"
         );
         $stmt->execute([$variantId]);
@@ -219,12 +232,14 @@ class StorefrontProductService
         $optionRows = Connection::getQuotedTableName('variant_option_values');
         $variants = Connection::getQuotedTableName('product_variants');
 
+        $ta = $this->sql->for(TranslationSchema::ATTRIBUTE, 'a', 'at');
+        $tv = $this->sql->for(TranslationSchema::ATTRIBUTE_VALUE, 'v', 'vt');
         $stmt = $pdo->prepare(
-            "SELECT a.id AS attribute_id, a.name AS attribute_name, v.id AS value_id, v.label, v.swatch
+            "SELECT a.id AS attribute_id, {$ta->col('name')} AS attribute_name, v.id AS value_id, {$tv->col('label')} AS label, v.swatch
                FROM {$bindings} b
-               JOIN {$attributes} a ON a.id = b.attribute_id
+               JOIN {$attributes} a ON a.id = b.attribute_id{$ta->join()}
                JOIN {$offered} o ON o.product_id = b.product_id AND o.attribute_id = b.attribute_id
-               JOIN {$values} v ON v.id = o.value_id AND v.attribute_id = o.attribute_id
+               JOIN {$values} v ON v.id = o.value_id AND v.attribute_id = o.attribute_id{$tv->join()}
               WHERE b.product_id = ? AND b.role = 'option'
                 AND EXISTS (SELECT 1 FROM {$optionRows} r JOIN {$variants} s ON s.id = r.variant_id
                              WHERE r.product_id = b.product_id AND r.attribute_id = o.attribute_id AND r.value_id = o.value_id AND s.is_active = 1)
@@ -279,16 +294,19 @@ class StorefrontProductService
         $flags = Connection::getQuotedTableName('product_attribute_flags');
         $values = Connection::getQuotedTableName('attribute_values');
 
+        $ta = $this->sql->for(TranslationSchema::ATTRIBUTE, 'a', 'at');
+        $tg = $this->sql->for(TranslationSchema::ATTRIBUTE_GROUP, 'g', 'gt');
+        $tv = $this->sql->for(TranslationSchema::ATTRIBUTE_VALUE, 'v', 'vt');
         $stmt = $pdo->prepare(
-            "SELECT a.id, a.name, a.type, a.unit, a.number_scale, g.name AS group_name, g.sort_order AS group_sort, a.sort_order
-               FROM {$bindings} b JOIN {$attributes} a ON a.id = b.attribute_id LEFT JOIN {$groups} g ON g.id = a.group_id
+            "SELECT a.id, {$ta->col('name')} AS name, a.type, {$ta->col('unit')} AS unit, a.number_scale, {$tg->col('name')} AS group_name, g.sort_order AS group_sort, a.sort_order
+               FROM {$bindings} b JOIN {$attributes} a ON a.id = b.attribute_id{$ta->join()} LEFT JOIN {$groups} g ON g.id = a.group_id{$tg->join()}
               WHERE b.product_id = ? AND b.role = 'static'
               ORDER BY g.sort_order IS NULL, g.sort_order, g.name, a.sort_order, a.name, a.id"
         );
         $stmt->execute([$productId]);
         $defs = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-        $choiceStmt = $pdo->prepare("SELECT c.attribute_id, v.label FROM {$choices} c JOIN {$values} v ON v.id = c.value_id AND v.attribute_id = c.attribute_id WHERE c.product_id = ? ORDER BY v.sort_order, v.label");
+        $choiceStmt = $pdo->prepare("SELECT c.attribute_id, {$tv->col('label')} FROM {$choices} c JOIN {$values} v ON v.id = c.value_id AND v.attribute_id = c.attribute_id{$tv->join()} WHERE c.product_id = ? ORDER BY v.sort_order, v.label");
         $choiceStmt->execute([$productId]);
         $labels = [];
 

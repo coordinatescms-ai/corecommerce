@@ -12,9 +12,13 @@ Want to help or suggest something? Open an issue on GitHub. Security problems: s
 
 Catalog with attributes and option variants, checkout driven by a rules engine, tax classes and manual tax rates, multi-currency prices, delivery and payment through plugins, warehouse stock, orders and customers (CRM), analytics, cron scheduler, queue, Mailer module (SMTP, Brevo, SendGrid, templates, newsletters), signed one-click updates, themes, plugins and modules, English / Ukrainian / German, language packs added without editing `config.php`.
 
-## Next version
+## Released: 1.0.3
 
-- **Translations of everything.** Today product names and descriptions, categories, brands, attributes and attribute values are stored in a single language. They will become translatable per language, like the rest of the shop, and the storefront, search and feeds will use the visitor's language.
+- **Translations of the catalogue.** Product names and descriptions, categories, brands, attributes, content pages, delivery and payment methods are translatable per language, banners can have pictures per language; storefront, search, CSV import and feeds support it. Every language has its own addresses. See `docs/i18n.md`.
+
+## Released: 1.0.2
+
+- **Theme `minimal`**, a light storefront theme with configurable colours, fonts and home page.
 
 ## Next
 
@@ -28,7 +32,7 @@ Catalog with attributes and option variants, checkout driven by a rules engine, 
 
 - **Mailer.** Segments of subscribers by source; more transactional letter types.
 - **Security.** A stricter default password policy; removing `style` attributes so the Content-Security-Policy no longer needs inline styles.
-- **Translations.** More ready-made language packs; plugin texts in more languages.
+- **Translations.** Translated slugs; more ready-made language packs; plugin texts in more languages.
 - **Testing on live services.** Several integrations were tested against recorded responses and sandboxes only; real-account verification is welcome and reports are valuable.
 
 ## Always

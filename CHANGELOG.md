@@ -3,6 +3,28 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-24
+
+### Added
+- Translations of the catalogue: products, categories, brands, attribute groups, attributes and attribute values can be written in every enabled language; a field without a translation is shown in the main (default) language. See `docs/i18n.md`.
+- Translations of content pages, delivery and payment methods, and own banner pictures per language.
+- Addresses per language (`/de/...`) with `hreflang`, language-aware canonical address and sitemap.
+- Tables `*_translations` (migrations `2026_12_20_000001_create_translation_tables` and `2026_12_23_000001_create_content_translation_tables`; also in `database/schema.sql` and `database/corecommerce.sql`).
+- The storefront (catalogue, product page, filters, comparison, cart, checkout, SEO) and the search use the visitor's language. Orders keep product names in the main language.
+- CSV import: translation columns (`name_de`, `description_de`, `meta_title_de`, `meta_description_de`) and the main-language columns `meta_title`, `meta_description`.
+- `FeedCatalogReader::withLocale()` for price-list feeds in another language.
+- Tests of the translations and of the completeness of the language files.
+- Products page of the admin panel: choose 20, 50, 100 or 200 products per page and filter by category.
+- The update package now brings the theme `minimal` to installed shops.
+
+### Changed
+- `public/index.php` only starts the application; the steps of a request are classes in `src/Bootstrap/`. Routes are matched before the theme is prepared, page variables are loaded when a template uses them, and a missing file (`/favicon.ico`) gets a short 404.
+
+### Upgrade notes
+- Run the database migrations after the update.
+- Generate the sitemap again after the update.
+- Set the default language of the shop to the language your catalogue is written in before adding translations.
+
 ## [1.0.2] - 2026-12-19
 
 ### Added
@@ -45,5 +67,7 @@ First public release.
 - `php bin/console key:generate` creates `APP_KEY`.
 - Test runner `php tests/run_all.php` and a GitHub Actions workflow (syntax check, both SQL files, tests on PHP 8.1 and 8.3).
 
+[1.0.3]: https://github.com/coordinatescms-ai/corecommerce/releases/tag/v1.0.3
+[1.0.2]: https://github.com/coordinatescms-ai/corecommerce/releases/tag/v1.0.2
 [1.0.1]: https://github.com/coordinatescms-ai/corecommerce/releases/tag/v1.0.1
 [1.0.0]: https://github.com/coordinatescms-ai/corecommerce/releases/tag/v1.0.0

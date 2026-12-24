@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Category;
@@ -7,6 +9,8 @@ use App\Models\Product;
 use App\Support\MeasureUnits;
 use App\Support\Money;
 use App\Support\Slugger;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
 use CoreCommerce\Core\TransactionManager;
 
@@ -28,6 +32,8 @@ class ProductService
     public const CUSTOMS_DESCRIPTION_MAX = 255;
     public const SKU_MAX = 64;
     public const PER_PAGE = 20;
+    /** Page sizes the admin list offers. */
+    public const PER_PAGE_CHOICES = [20, 50, 100, 200];
 
     public function __construct(
         private BrandService $brands,
@@ -37,15 +43,18 @@ class ProductService
         private FacetIndexer $facets,
         private ?MeasureUnits $units = null,
         private ?CurrencyService $currencies = null,
-        private ?TaxClassService $taxClasses = null
+        private ?TaxClassService $taxClasses = null,
+        private ?TranslationForm $translations = null
     ) {
     }
 
     /**
-     * @return array{rows: array<int, array<string,mixed>>, total: int, pages: int, page: int}
+     * @param ?int[] $categoryIds only products of these categories; [] = only products without a category; null = all
+     * @return array{rows: array<int, array<string,mixed>>, total: int, pages: int, page: int, per_page: int}
      */
-    public function list(string $search, int $page): array
+    public function list(string $search, int $page, int $perPage = self::PER_PAGE, ?array $categoryIds = null): array
     {
+        $perPage = in_array($perPage, self::PER_PAGE_CHOICES, true) ? $perPage : self::PER_PAGE;
         $pdo = Connection::getInstance();
         $products = Connection::getQuotedTableName('products');
         $brands = Connection::getQuotedTableName('brands');
@@ -53,20 +62,29 @@ class ProductService
         $variants = Connection::getQuotedTableName('product_variants');
 
         $search = trim($search);
-        $where = '';
+        $conditions = [];
         $params = [];
 
         if ($search !== '') {
             $like = '%' . addcslashes($search, '\\%_') . '%';
-            $where = "WHERE p.name LIKE ? OR EXISTS (SELECT 1 FROM {$variants} v WHERE v.product_id = p.id AND v.sku LIKE ?)";
+            $conditions[] = "(p.name LIKE ? OR EXISTS (SELECT 1 FROM {$variants} v WHERE v.product_id = p.id AND v.sku LIKE ?))";
             $params = [$like, $like];
         }
+
+        if ($categoryIds === []) {
+            $conditions[] = 'p.category_id IS NULL';
+        } elseif ($categoryIds !== null) {
+            $conditions[] = 'p.category_id IN (' . implode(',', array_fill(0, count($categoryIds), '?')) . ')';
+            $params = [...$params, ...array_values(array_map('intval', $categoryIds))];
+        }
+
+        $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
 
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM {$products} p {$where}");
         $stmt->execute($params);
         $total = (int) $stmt->fetchColumn();
 
-        $pages = max(1, (int) ceil($total / self::PER_PAGE));
+        $pages = max(1, (int) ceil($total / $perPage));
         $page = min(max(1, $page), $pages);
 
         $stmt = $pdo->prepare(
@@ -78,11 +96,11 @@ class ProductService
                LEFT JOIN {$categories} c ON c.id = p.category_id
                {$where}
               ORDER BY p.id DESC
-              LIMIT " . self::PER_PAGE . ' OFFSET ' . (($page - 1) * self::PER_PAGE)
+              LIMIT " . $perPage . ' OFFSET ' . (($page - 1) * $perPage)
         );
         $stmt->execute($params);
 
-        return ['rows' => $stmt->fetchAll(\PDO::FETCH_ASSOC), 'total' => $total, 'pages' => $pages, 'page' => $page];
+        return ['rows' => $stmt->fetchAll(\PDO::FETCH_ASSOC), 'total' => $total, 'pages' => $pages, 'page' => $page, 'per_page' => $perPage];
     }
 
     /** @return array<string,mixed>|null the default variant (no options) of the product */
@@ -106,6 +124,7 @@ class ProductService
             'weight_kg_unit' => $this->units()->weightUnit(), 'length_cm_unit' => $this->units()->dimensionUnit(), 'width_cm_unit' => $this->units()->dimensionUnit(), 'height_cm_unit' => $this->units()->dimensionUnit(),
             'hs_code' => '', 'origin_country' => '', 'customs_description' => '',
             'promo_hit' => false, 'promo_sale' => false, 'promo_new' => false, 'promo_recommended' => false,
+            'translations' => [],
         ];
     }
 
@@ -158,7 +177,7 @@ class ProductService
      *        validate_only   = check the input and return without writing anything (the "valid" key tells the result);
      *        brand_pending   = with validate_only: the brand is not in the dictionary yet and will be created, do not check it
      * @return array{
-     *   product: ?Product, errors: array<string,string>, values: array<string,mixed>, valid?: bool,
+     *   product: ?Product, errors: array<string,string|array>,  ('translations' holds "<language>.<field>" => {code, params}), values: array<string,mixed>, valid?: bool,
      *   attributes: array{active: array<int,true>, values: array<int,mixed>},
      *   options: array{state: array<int,mixed>, rows: array<string,mixed>, row_errors: array<string,array<string,string>>}
      * }
@@ -184,6 +203,14 @@ class ProductService
         }
 
         $this->validateTaxClass($values, $errors);
+
+        // The texts in the other languages (name, description, SEO); a form without this part leaves the stored ones as they are.
+        $translated = $this->translations?->clean(TranslationSchema::PRODUCT, $input['translations'] ?? null) ?? ['rows' => [], 'errors' => []];
+        $values['translations'] = $translated['rows'];
+
+        if ($translated['errors'] !== []) {
+            $errors['translations'] = $translated['errors'];
+        }
 
         $definitions = $this->attributes->definitions();
         $optionInput = $this->options->parse($input['opt'] ?? null, $definitions);
@@ -231,7 +258,7 @@ class ProductService
         $baseOldCents = $pricing['old_price'] !== null ? Money::cents($pricing['old_price']) : null;
 
         try {
-            $product = TransactionManager::transaction(function () use ($existing, $values, $pricing, $shipping, $customs, $definitions, $attributeInput, $optionInput, $combos, $rows, $baseCents, $baseOldCents, $keepAttributes) {
+            $product = TransactionManager::transaction(function () use ($existing, $values, $pricing, $shipping, $customs, $definitions, $attributeInput, $optionInput, $combos, $rows, $baseCents, $baseOldCents, $keepAttributes, $translated) {
                 $product = $existing ?? new Product();
 
                 $product->name = $values['name'];
@@ -263,6 +290,8 @@ class ProductService
 
                 $product->save();
                 $productId = (int) $product->id;
+
+                $this->translations?->save(TranslationSchema::PRODUCT, $productId, $translated['rows']);
 
                 $this->variants->sync($productId, $optionInput['attrs'], $combos, $rows, $baseCents, $baseOldCents);
 

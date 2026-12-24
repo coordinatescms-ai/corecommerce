@@ -1,10 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Admin\Controllers;
 
 use App\Models\Category;
 use App\Services\CategoryService;
 use App\Services\ImageUploader;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Controllers\BaseController;
 use CoreCommerce\Core\Http\Flash;
 use CoreCommerce\Core\Security\Auth;
@@ -85,6 +89,7 @@ class CategoryController extends BaseController
             'category' => $category,
             'values' => $values,
             'errors' => $errors,
+            'translation_languages' => $this->make(TranslationForm::class)->languages(),
             'parent_options' => $this->parentOptions($category !== null ? (int) $category->id : null),
             'rules' => [
                 'name_min' => CategoryService::NAME_MIN,
@@ -125,6 +130,7 @@ class CategoryController extends BaseController
             'name' => '', 'slug' => '', 'parent_id' => null, 'parent_raw' => '', 'description' => null,
             'meta_title' => null, 'meta_description' => null, 'image' => null,
             'carousel_icon' => null, 'show_in_carousel' => false, 'carousel_popularity' => 0, 'popularity_raw' => '',
+            'translations' => [],
         ];
     }
 
@@ -143,6 +149,7 @@ class CategoryController extends BaseController
             'show_in_carousel' => (int) $category->show_in_carousel === 1,
             'carousel_popularity' => (int) $category->carousel_popularity,
             'popularity_raw' => (string) (int) $category->carousel_popularity,
+            'translations' => $this->make(TranslationForm::class)->stored(TranslationSchema::CATEGORY, (int) $category->id),
         ];
     }
 

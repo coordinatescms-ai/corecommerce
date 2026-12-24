@@ -1,6 +1,6 @@
 # Routing
 
-Routes are declared with the static `RouteLoader` class. Application routes are in `src/routes.php`. A request is matched in `public/index.php`: it finds the route, runs middleware, then calls the controller.
+Routes are declared with the static `RouteLoader` class. Application routes are in `src/routes.php`. A request is matched in `src/Bootstrap/WebKernel.php`: it finds the route, `RouteDispatcher` runs the middleware and then calls the controller. A missing address that ends with a file extension (`/favicon.ico`, `/wp-login.php`) gets a short plain 404; other missing addresses get the `404` page of the theme.
 
 ## Declaring routes
 

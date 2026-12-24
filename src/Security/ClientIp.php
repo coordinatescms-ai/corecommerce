@@ -26,7 +26,7 @@ final class ClientIp
     {
     }
 
-    /** Set once at start-up (public/index.php) from config security.trust_proxy and security.trusted_proxies. */
+    /** Set once at start-up (src/Bootstrap/RequestSecurity.php) from config security.trust_proxy and security.trusted_proxies. */
     public static function configure(bool $trustProxy, array $trustedProxies): void
     {
         self::$current = new self($_SERVER, $trustProxy, array_values(array_filter(array_map('strval', $trustedProxies), static fn (string $v): bool => $v !== '')));

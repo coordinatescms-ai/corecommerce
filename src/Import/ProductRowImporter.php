@@ -11,6 +11,8 @@ use App\Services\BrandService;
 use App\Services\ProductService;
 use App\Services\VariantService;
 use App\Support\Money;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
 use CoreCommerce\Core\TransactionManager;
 
@@ -24,11 +26,14 @@ use CoreCommerce\Core\TransactionManager;
  * An empty cell never changes anything. A new product (a SKU the shop does not have) needs name, price and brand.
  * A SKU that is one of the SKUs of a product with options only gets its quantity: its price is made of the base price and
  * the adjustments of the options, which are edited in the product form.
+ *
+ * The texts in the other languages of the shop have their own columns: the field and the language code (name_en,
+ * description_de, meta_title_pt_br ...). Like every cell, an empty one keeps the text that is already stored.
  */
 final class ProductRowImporter
 {
-    /** The columns of the file, in the order of the template. */
-    public const COLUMNS = ['sku', 'name', 'price', 'old_price', 'stock', 'category', 'brand', 'description', 'slug', 'weight', 'length', 'width', 'height', 'images'];
+    /** The columns of the file in the main language, in the order of the template; see columns() for the whole list. */
+    public const COLUMNS = ['sku', 'name', 'price', 'old_price', 'stock', 'category', 'brand', 'description', 'slug', 'weight', 'length', 'width', 'height', 'images', 'meta_title', 'meta_description'];
 
     /** A SKU that is new needs these. */
     public const REQUIRED_FOR_NEW = ['name', 'price', 'brand'];
@@ -45,14 +50,40 @@ final class ProductRowImporter
     /** @var array<string, ?int> brand name (lower case) => id, null = not in the dictionary */
     private array $brandIds = [];
 
+    /** @var ?array<string, array{0: string, 1: string}> column => [language, field] */
+    private ?array $translationColumns = null;
+
     public function __construct(
         private ProductService $products,
         private BrandService $brands,
         private VariantService $variants,
         private InventoryInterface $inventory,
         private CategoryResolver $categories,
-        private ImportImages $images
+        private ImportImages $images,
+        private ?TranslationForm $translations = null
     ) {
+    }
+
+    /** @return list<string> every column the file may hold: the main ones, then those of the other languages */
+    public function columns(): array
+    {
+        return [...self::COLUMNS, ...array_keys($this->translationColumns())];
+    }
+
+    /** @return array<string, array{0: string, 1: string}> column => [language, field] */
+    private function translationColumns(): array
+    {
+        if ($this->translationColumns === null) {
+            $this->translationColumns = [];
+
+            foreach ($this->translations?->languages() ?? [] as $language) {
+                foreach (TranslationSchema::fields(TranslationSchema::PRODUCT) as $field) {
+                    $this->translationColumns[$field . '_' . str_replace('-', '_', $language['code'])] = [$language['code'], $field];
+                }
+            }
+        }
+
+        return $this->translationColumns;
     }
 
     /**
@@ -121,7 +152,7 @@ final class ProductRowImporter
         $input = $isNew ? $this->products->emptyValues() : $this->existingInput($product);
         $input['sku'] = $sku;
 
-        foreach (['name', 'slug', 'description', 'price'] as $column) {
+        foreach (['name', 'slug', 'description', 'meta_title', 'meta_description', 'price'] as $column) {
             if ($cell($column) !== '') {
                 $input[$column] = $cell($column);
             }
@@ -137,6 +168,12 @@ final class ProductRowImporter
                 $input[$field] = $cell($column);
                 $input[$field . '_unit'] = '';
             }
+        }
+
+        $posted = $this->postedTranslations($row, $product);
+
+        if ($posted !== []) {
+            $input['translations'] = $posted;
         }
 
         $this->oldPrice($input, $cell('old_price'), $cell('price'), $isNew, $out);
@@ -185,6 +222,16 @@ final class ProductRowImporter
         $result = $this->products->save($input, $product, ['keep_attributes' => !$isNew, 'validate_only' => $validateOnly, 'brand_pending' => $brandPending]);
 
         foreach ($result['errors'] as $field => $code) {
+            if ($field === 'translations') {
+                // "<language>.<field>" => {code, params}: reported under the column of that language
+                foreach ((array) $code as $key => $problem) {
+                    [$language, $name] = explode('.', (string) $key, 2);
+                    $this->error($out, $name . '_' . str_replace('-', '_', $language), (string) $problem['code'], (array) $problem['params']);
+                }
+
+                continue;
+            }
+
             if ($field === 'variants') {
                 $this->variantErrors($out, (array) ($result['options']['row_errors'] ?? []), $code);
 
@@ -236,7 +283,7 @@ final class ProductRowImporter
     private function optionVariant(array $variant, array $row, bool $dry, array $out): array
     {
         $stock = trim((string) ($row['stock'] ?? ''));
-        $others = array_filter(['name', 'price', 'old_price', 'category', 'brand', 'description', 'slug', 'weight', 'length', 'width', 'height', 'images'], static fn (string $c): bool => trim((string) ($row[$c] ?? '')) !== '');
+        $others = array_filter(array_diff($this->columns(), ['sku', 'stock']), static fn (string $c): bool => trim((string) ($row[$c] ?? '')) !== '');
 
         if ($stock === '') {
             $this->warn($out, 'stock', 'import_warn_option_variant_nothing');
@@ -270,6 +317,38 @@ final class ProductRowImporter
         $out['status'] = 'updated';
 
         return $out;
+    }
+
+    /**
+     * The translations of the row, for the product form: only the languages that have a filled cell; in them an empty
+     * cell keeps the stored text (the form saves a language as a whole).
+     *
+     * @param array<string,string> $row
+     * @return array<string, array<string, ?string>>
+     */
+    private function postedTranslations(array $row, ?Product $product): array
+    {
+        $cells = [];
+
+        foreach ($this->translationColumns() as $column => [$language, $field]) {
+            $text = trim((string) ($row[$column] ?? ''));
+
+            if ($text !== '') {
+                $cells[$language][$field] = $text;
+            }
+        }
+
+        if ($cells === []) {
+            return [];
+        }
+
+        $stored = $product !== null ? $this->translations->stored(TranslationSchema::PRODUCT, (int) $product->id) : [];
+
+        foreach ($cells as $language => $fields) {
+            $cells[$language] = $fields + ($stored[$language] ?? []);
+        }
+
+        return $cells;
     }
 
     /**

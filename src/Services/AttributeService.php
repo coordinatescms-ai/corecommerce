@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Attributes\AttributeType;
@@ -8,6 +10,8 @@ use App\Models\AttributeGroup;
 use App\Models\AttributeValue;
 use App\Models\Category;
 use App\Support\Slugger;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
 use CoreCommerce\Core\TransactionManager;
 
@@ -27,6 +31,10 @@ class AttributeService
     public const NEW_VALUES_MAX = 200;
     /** Value of the group list that means "create the group typed in the field next to it". */
     public const NEW_GROUP = '__new';
+
+    public function __construct(private TranslationForm $translations, private AttributeGroupService $groups)
+    {
+    }
 
     /**
      * Rows of the list, grouped order: group (by its order, no group last), then the attribute order.
@@ -129,7 +137,8 @@ class AttributeService
      * Validates the form and saves the attribute with its values and category links.
      *
      * @param array $input raw $_POST
-     * @return array{attribute: ?Attribute, errors: array<string,string>, values: array<string,mixed>}
+     * @return array{attribute: ?Attribute, errors: array<string,mixed>, values: array<string,mixed>}
+     *   errors: translation keys by field; 'translations' and 'value_translations' hold arrays of "<language>.<field>" => {code, params}
      */
     public function save(array $input, ?Attribute $existing = null): array
     {
@@ -171,12 +180,25 @@ class AttributeService
             $values['new_values'] = '';
         }
 
+        $translated = $this->translations->clean(TranslationSchema::ATTRIBUTE, $input['translations'] ?? null);
+        $valueTranslated = $type !== null && $type->hasValues() ? $this->cleanValueTranslations($input, $stored) : ['rows' => [], 'errors' => []];
+        $values['translations'] = $translated['rows'];
+        $values['value_translations'] = $valueTranslated['rows'];
+
+        if ($translated['errors'] !== []) {
+            $errors['translations'] = $translated['errors'];
+        }
+
+        if ($valueTranslated['errors'] !== []) {
+            $errors['value_translations'] = $valueTranslated['errors'];
+        }
+
         if ($type === null || $errors !== []) {
             return ['attribute' => null, 'errors' => $errors, 'values' => $values];
         }
 
         try {
-            $attribute = TransactionManager::transaction(function () use ($existing, $values, $type, $stored) {
+            $attribute = TransactionManager::transaction(function () use ($existing, $values, $type, $stored, $translated, $valueTranslated) {
                 $attribute = $existing ?? new Attribute();
 
                 if ($existing === null) {
@@ -188,7 +210,7 @@ class AttributeService
                 $attribute->unit = $values['unit'] !== '' ? $values['unit'] : null;
                 $attribute->number_scale = (int) $values['number_scale'];
                 $attribute->group_id = $values['group_raw'] === self::NEW_GROUP
-                    ? (int) (new AttributeGroupService())->findOrCreate($values['new_group'])->id
+                    ? (int) $this->groups->findOrCreate($values['new_group'])->id
                     : $values['group_id'];
                 $attribute->is_filterable = $values['is_filterable'] ? 1 : 0;
                 $attribute->sort_order = (int) $values['sort_order'];
@@ -196,6 +218,7 @@ class AttributeService
 
                 $this->saveValues($attribute, $type, $values, $stored);
                 $this->saveCategories((int) $attribute->id, $values['category_ids']);
+                $this->saveTranslations((int) $attribute->id, $values, $translated['rows'], $valueTranslated['rows']);
 
                 return $attribute;
             });
@@ -471,7 +494,7 @@ class AttributeService
 
         // "New group": the name typed next to the list; the group is created together with the attribute.
         if ($values['group_raw'] === self::NEW_GROUP) {
-            $error = (new AttributeGroupService())->nameError($values['new_group']);
+            $error = $this->groups->nameError($values['new_group']);
 
             if ($error !== null) {
                 $errors['new_group'] = $error;
@@ -617,6 +640,70 @@ class AttributeService
             $errors[$field] = 'error_attribute_value_invalid';
         } elseif (mb_strlen($label) > self::LABEL_MAX) {
             $errors[$field] = 'error_attribute_value_long';
+        }
+    }
+
+    /**
+     * The translated labels of the existing values (value_translations[<value id>][<language>] = text).
+     *
+     * @param array<int, array{id: int}> $stored the values of the attribute; the others are ignored
+     * @return array{rows: array<int, array<string, array<string, ?string>>>, errors: array<string, array{code: string, params: array<string, int|string>}>}
+     *   rows: value id => language => label; errors: "<value id>.<language>.label" => translation key and its values
+     */
+    private function cleanValueTranslations(array $input, array $stored): array
+    {
+        $posted = is_array($input['value_translations'] ?? null) ? $input['value_translations'] : [];
+        $rows = [];
+        $errors = [];
+
+        foreach ($stored as $row) {
+            $perLanguage = $posted[$row['id']] ?? null;
+
+            if (!is_array($perLanguage)) {
+                continue;
+            }
+
+            $wrapped = [];
+
+            foreach ($perLanguage as $language => $text) {
+                $wrapped[(string) $language] = ['label' => $text];
+            }
+
+            $clean = $this->translations->clean(TranslationSchema::ATTRIBUTE_VALUE, $wrapped);
+
+            if ($clean['rows'] !== []) {
+                $rows[$row['id']] = $clean['rows'];
+            }
+
+            foreach ($clean['errors'] as $key => $error) {
+                $errors[$row['id'] . '.' . $key] = $error;
+            }
+        }
+
+        return ['rows' => $rows, 'errors' => $errors];
+    }
+
+    /**
+     * Saves the translations of the attribute and of its values that are kept (a deleted value takes its translations with it).
+     *
+     * @param array<string, array<string, ?string>> $attributeRows
+     * @param array<int, array<string, array<string, ?string>>> $valueRows
+     */
+    private function saveTranslations(int $attributeId, array $values, array $attributeRows, array $valueRows): void
+    {
+        $this->translations->save(TranslationSchema::ATTRIBUTE, $attributeId, $attributeRows);
+        $kept = [];
+
+        foreach ($values['value_rows'] as $row) {
+            if (!$row['delete']) {
+                $kept[$row['id']] = true;
+            }
+        }
+
+        foreach ($valueRows as $valueId => $rows) {
+            if (isset($kept[$valueId])) {
+                $this->translations->save(TranslationSchema::ATTRIBUTE_VALUE, $valueId, $rows);
+            }
         }
     }
 

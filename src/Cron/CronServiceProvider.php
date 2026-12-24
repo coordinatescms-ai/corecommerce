@@ -23,7 +23,7 @@ final class CronServiceProvider
     public static function register(Application $app): void
     {
         $c = $app->getContainer();
-        $c->singleton(SitemapService::class, fn ($c) => new SitemapService($c->make(\App\Services\SettingsService::class), $c->make(\App\Support\StoreInfo::class), PUBLIC_PATH));
+        $c->singleton(SitemapService::class, fn ($c) => new SitemapService($c->make(\App\Services\SettingsService::class), $c->make(\App\Support\StoreInfo::class), PUBLIC_PATH, $c->make(\App\Http\LocaleUrl::class)));
 
         $c->singleton(CronRegistry::class, function ($c) {
             $registry = new CronRegistry();

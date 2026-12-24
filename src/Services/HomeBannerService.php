@@ -1,13 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\HomeBanner;
+use App\Translation\TranslationForm;
+use CoreCommerce\Core\Database\Connection;
+use CoreCommerce\Core\TransactionManager;
 
 /**
  * Banners of the home page rotator: validation, saving, order, and the list shown to visitors.
  * Pictures are processed by ProductImageProcessor (the same WebP settings as product photos).
  * Errors are translation keys, per field; warnings never block the saving.
+ * Every other language of the shop may have its own pictures (table home_banner_translations): a picture that is not
+ * uploaded for a language is taken from the main one.
  */
 class HomeBannerService
 {
@@ -23,8 +30,58 @@ class HomeBannerService
         'mobile' => ['max_w' => 1080, 'max_h' => 1440, 'min_w' => 600, 'min_h' => 600, 'rec_w' => 1080, 'rec_h' => 1080, 'ratio' => [0.8, 1.25]],
     ];
 
-    public function __construct(private ProductImageProcessor $images, private LocalizationSettingsService $localization)
+    public function __construct(
+        private ProductImageProcessor $images,
+        private LocalizationSettingsService $localization,
+        private ?TranslationForm $translations = null
+    ) {
+    }
+
+    /** @return array<int, array{code: string, label: string}> languages that may have their own pictures */
+    public function pictureLanguages(): array
     {
+        return $this->translations?->languages() ?? [];
+    }
+
+    /** @return array<string, array{desktop: ?string, mobile: ?string}> language => names of its own pictures */
+    public function pictures(int $bannerId): array
+    {
+        $statement = Connection::getInstance()->prepare('SELECT locale, desktop_image, mobile_image FROM home_banner_translations WHERE banner_id = ?');
+        $statement->execute([$bannerId]);
+        $result = [];
+
+        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $result[(string) $row['locale']] = ['desktop' => $row['desktop_image'], 'mobile' => $row['mobile_image']];
+        }
+
+        return $result;
+    }
+
+    /** @return array<int, array{desktop: ?string, mobile: ?string}> banner id => own pictures of one language */
+    private function picturesOf(string $locale): array
+    {
+        if (!in_array($locale, array_column($this->pictureLanguages(), 'code'), true)) {
+            return [];
+        }
+
+        try {
+            $statement = Connection::getInstance()->prepare('SELECT banner_id, desktop_image, mobile_image FROM home_banner_translations WHERE locale = ?');
+            $statement->execute([$locale]);
+            $rows = $statement->fetchAll(\PDO::FETCH_ASSOC);
+        } catch (\PDOException $e) {
+            // the migration of the content translations is not run yet: the main pictures are shown
+            error_log('HomeBannerService: ' . $e->getMessage());
+
+            return [];
+        }
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[(int) $row['banner_id']] = ['desktop' => $row['desktop_image'], 'mobile' => $row['mobile_image']];
+        }
+
+        return $result;
     }
 
     /** @return HomeBanner[] in the display order */
@@ -80,15 +137,22 @@ class HomeBannerService
             return [];
         }
 
+        $translated = $this->picturesOf($locale);
+
         foreach ($banners as $banner) {
             if ($this->status($banner, $now) !== 'active' || !ProductImageProcessor::isValidName((string) $banner->desktop_image)) {
                 continue;
             }
 
             $alts = $this->alts($banner);
-            $mobile = (string) $banner->mobile_image;
+            $own = $translated[(int) $banner->id] ?? ['desktop' => null, 'mobile' => null];
+            $desktop = ProductImageProcessor::isValidName((string) $own['desktop']) ? (string) $own['desktop'] : null;
+            // a language with its own wide picture never gets the square one of the main language (it carries other text)
+            $mobile = ProductImageProcessor::isValidName((string) $own['mobile'])
+                ? (string) $own['mobile']
+                : ($desktop === null ? (string) $banner->mobile_image : '');
             $out[] = [
-                'desktop' => ProductImageProcessor::bannerUrl((string) $banner->desktop_image),
+                'desktop' => ProductImageProcessor::bannerUrl($desktop ?? (string) $banner->desktop_image),
                 'mobile' => ProductImageProcessor::isValidName($mobile) ? ProductImageProcessor::bannerUrl($mobile) : null,
                 'link' => (string) $banner->link_url,
                 'alt' => $alts[$locale] ?? (reset($alts) ?: ''),
@@ -222,34 +286,34 @@ class HomeBannerService
             $errors['desktop_image'] = 'error_banner_desktop_required';
         }
 
+        $own = [];
+
         if ($errors === []) {
             foreach (['desktop' => $desktopFile, 'mobile' => $mobileFile] as $kind => $file) {
-                if (!ImageUploader::hasUpload($file)) {
-                    continue;
+                if (ImageUploader::hasUpload($file)) {
+                    $new[$kind] = $this->upload($file, $kind, $kind . '_image', $errors, $params, $warnings);
                 }
+            }
 
-                $size = self::SIZES[$kind];
-                $result = $this->images->processBanner($file, $size['max_w'], $size['max_h'], $size['min_w'], $size['min_h']);
+            foreach (array_column($this->pictureLanguages(), 'code') as $code) {
+                foreach (['desktop', 'mobile'] as $kind) {
+                    $field = $kind . '_image_' . $code;
 
-                if ($result['error'] !== null) {
-                    $errors[$kind . '_image'] = $result['error'];
-                    $params[$kind . '_image'] = ['min' => $size['min_w'] . '×' . $size['min_h'], 'size' => ProductImageProcessor::MAX_BYTES / 1048576];
-
-                    continue;
-                }
-
-                $new[$kind] = $result['name'];
-                $ratio = $result['width'] / max(1, $result['height']);
-
-                if ($ratio < $size['ratio'][0] || $ratio > $size['ratio'][1]) {
-                    $warnings[] = 'warning_banner_ratio_' . $kind;
+                    if (ImageUploader::hasUpload($files[$field] ?? null)) {
+                        $own[$code][$kind] = $this->upload($files[$field], $kind, $field, $errors, $params, $warnings);
+                    }
                 }
             }
         }
 
+        $uploaded = [$new['desktop'], $new['mobile']];
+
+        foreach ($own as $pictures) {
+            array_push($uploaded, ...array_values($pictures));
+        }
+
         if ($errors !== []) {
-            $this->images->deleteBanner($new['desktop']);
-            $this->images->deleteBanner($new['mobile']);
+            $this->deletePictures($uploaded);
 
             return ['saved' => false, 'errors' => $errors, 'params' => $params, 'warnings' => [], 'values' => $values];
         }
@@ -270,16 +334,22 @@ class HomeBannerService
         $banner->is_enabled = $values['enabled'] ? 1 : 0;
         $banner->sort_order = (int) $sort;
 
+        $replaced = [];
+
         try {
-            $banner->save();
+            TransactionManager::transaction(function () use ($banner, $input, $own, &$replaced): void {
+                $banner->save();
+                $replaced = $this->savePictures((int) $banner->id, $input, $own);
+            });
         } catch (\Throwable $e) {
-            $this->images->deleteBanner($new['desktop']);
-            $this->images->deleteBanner($new['mobile']);
+            $this->deletePictures($uploaded);
 
             throw $e;
         }
 
         // the replaced pictures are not needed any more
+        $this->deletePictures($replaced);
+
         if ($new['desktop'] !== null) {
             $this->images->deleteBanner($oldDesktop);
         }
@@ -303,12 +373,99 @@ class HomeBannerService
 
     public function delete(HomeBanner $banner): void
     {
-        $desktop = (string) $banner->desktop_image;
-        $mobile = $banner->mobile_image !== null ? (string) $banner->mobile_image : null;
+        $files = [(string) $banner->desktop_image, $banner->mobile_image !== null ? (string) $banner->mobile_image : null];
 
+        foreach ($this->pictures((int) $banner->id) as $pictures) {
+            array_push($files, $pictures['desktop'], $pictures['mobile']);
+        }
+
+        // the rows of the other languages go with the banner (ON DELETE CASCADE)
         if ($banner->delete()) {
-            $this->images->deleteBanner($desktop);
-            $this->images->deleteBanner($mobile);
+            $this->deletePictures($files);
+        }
+    }
+
+    /**
+     * @param array<string,string> $errors
+     * @param array<string,array> $params
+     * @param string[] $warnings
+     */
+    private function upload(mixed $file, string $kind, string $field, array &$errors, array &$params, array &$warnings): ?string
+    {
+        $size = self::SIZES[$kind];
+        $result = $this->images->processBanner($file, $size['max_w'], $size['max_h'], $size['min_w'], $size['min_h']);
+
+        if ($result['error'] !== null) {
+            $errors[$field] = $result['error'];
+            $params[$field] = ['min' => $size['min_w'] . '×' . $size['min_h'], 'size' => ProductImageProcessor::MAX_BYTES / 1048576];
+
+            return null;
+        }
+
+        $ratio = $result['width'] / max(1, $result['height']);
+
+        if ($ratio < $size['ratio'][0] || $ratio > $size['ratio'][1]) {
+            $warnings[] = 'warning_banner_ratio_' . $kind;
+        }
+
+        return $result['name'];
+    }
+
+    /**
+     * Stores the pictures of the other languages: uploaded ones replace the stored ones, ticked ones are removed, the
+     * rest stays. Languages the shop does not offer now are left as they are.
+     *
+     * @param array<string, array<string, ?string>> $uploaded language => kind => name
+     * @return array<int, ?string> pictures that are not used any more
+     */
+    private function savePictures(int $bannerId, array $input, array $uploaded): array
+    {
+        $codes = array_column($this->pictureLanguages(), 'code');
+
+        if ($codes === []) {
+            return [];
+        }
+
+        $pdo = Connection::getInstance();
+        $stored = $this->pictures($bannerId);
+        $unused = [];
+
+        foreach ($codes as $code) {
+            $before = $stored[$code] ?? ['desktop' => null, 'mobile' => null];
+            $after = $before;
+
+            foreach (['desktop', 'mobile'] as $kind) {
+                if (isset($uploaded[$code][$kind])) {
+                    $after[$kind] = $uploaded[$code][$kind];
+                } elseif (($input['remove_' . $kind . '_' . $code] ?? '') === '1') {
+                    $after[$kind] = null;
+                }
+
+                if ($after[$kind] !== $before[$kind]) {
+                    $unused[] = $before[$kind];
+                }
+            }
+
+            if ($after === $before) {
+                continue;
+            }
+
+            $pdo->prepare('DELETE FROM home_banner_translations WHERE banner_id = ? AND locale = ?')->execute([$bannerId, $code]);
+
+            if ($after['desktop'] !== null || $after['mobile'] !== null) {
+                $pdo->prepare('INSERT INTO home_banner_translations (banner_id, locale, desktop_image, mobile_image) VALUES (?, ?, ?, ?)')
+                    ->execute([$bannerId, $code, $after['desktop'], $after['mobile']]);
+            }
+        }
+
+        return $unused;
+    }
+
+    /** @param array<int, ?string> $names */
+    private function deletePictures(array $names): void
+    {
+        foreach ($names as $name) {
+            $this->images->deleteBanner($name);
         }
     }
 

@@ -191,7 +191,7 @@ final class ProductImportService
             return $fail('import_error_no_rows');
         }
 
-        $known = ProductRowImporter::COLUMNS;
+        $known = $this->rows->columns();
         $ignored = array_values(array_filter(array_unique($header), static fn (string $n): bool => $n !== '' && !in_array($n, $known, true)));
 
         return ['error' => null, 'params' => [], 'header' => $header, 'rows' => $rows, 'offset' => $offset, 'line' => $line, 'ignored' => $ignored, 'duplicates' => $duplicates, 'duplicate_examples' => $examples];
@@ -472,6 +472,8 @@ final class ProductImportService
         $row = [];
         $overflow = false;
 
+        $known = $this->rows->columns();
+
         foreach ($cells as $index => $value) {
             $name = $header[$index] ?? null;
 
@@ -481,7 +483,7 @@ final class ProductImportService
                 continue;
             }
 
-            if (in_array($name, ProductRowImporter::COLUMNS, true)) {
+            if (in_array($name, $known, true)) {
                 $row[$name] = $value;
             }
         }

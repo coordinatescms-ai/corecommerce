@@ -35,6 +35,8 @@ Failed rows never stop the import: they are skipped and listed in the report, wh
 | `slug` | no | URL name; generated from the name when empty. |
 | `weight`, `length`, `width`, `height` | no | In the units set in the shop settings. |
 | `images` | no | Up to 5 photos, separated by `\|` or a line break. See below. |
+| `meta_title`, `meta_description` | no | SEO title and description of the product page. |
+| `name_xx`, `description_xx`, `meta_title_xx`, `meta_description_xx` | no | Translations, see below. |
 
 Rules for existing products:
 
@@ -43,6 +45,16 @@ Rules for existing products:
 - A SKU that belongs to a product **with options** updates only the stock of that option (a warning is reported); everything else is edited in the product form.
 - Attributes of the product are not touched by the import.
 - A SKU repeated inside one file is reported when the file is uploaded; the later row overwrites the earlier one in the real import.
+
+## Translations
+
+The columns without a suffix hold the texts in the **main language** of the shop. For every other language enabled in the shop settings the file may have `name_xx`, `description_xx`, `meta_title_xx` and `meta_description_xx`, where `xx` is the language code (`name_en`, `description_de`; `pt-br` is written `pt_br`). The downloaded template has these columns at the end.
+
+- An empty cell keeps the stored translation; the import never deletes one (do that in the product form).
+- A column of a language that is not enabled, or of the main language (`name_uk` in a Ukrainian shop), is unknown: it is ignored and named in the report.
+- A new product still needs `name` in the main language.
+- Too long a text is an error of that row, reported under its column.
+- For a product with options only the quantity is imported, as above.
 
 ## Photos
 

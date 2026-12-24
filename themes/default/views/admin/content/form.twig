@@ -41,7 +41,7 @@
                     <div class="mb-5">
                         <label for="content-editor" class="mb-1 block text-sm font-medium text-slate-700">{{ translator.trans('content_body') }}</label>
                         <div class="rounded-md border border-slate-300 shadow-sm focus-within:ring-2 focus-within:ring-blue-500">
-                            <div class="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2" role="toolbar" aria-label="{{ translator.trans('content_editor_toolbar') }}">
+                            <div class="flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50 p-2" data-main-toolbar role="toolbar" aria-label="{{ translator.trans('content_editor_toolbar') }}">
                                 <button type="button" data-command="bold" class="editor-tool" aria-label="{{ translator.trans('content_bold') }}" title="{{ translator.trans('content_bold') }}"><strong>B</strong></button>
                                 <button type="button" data-command="italic" class="editor-tool" aria-label="{{ translator.trans('content_italic') }}" title="{{ translator.trans('content_italic') }}"><em>I</em></button>
                                 <button type="button" data-command="insertUnorderedList" class="editor-tool" aria-label="{{ translator.trans('content_bulleted_list') }}" title="{{ translator.trans('content_bulleted_list') }}">• {{ translator.trans('content_list') }}</button>
@@ -60,6 +60,18 @@
                     </div>
                 </div>
             </section>
+            {% include 'admin/_translations.twig' with {
+                tr_languages: translation_languages,
+                tr_values: values.translations|default({}),
+                tr_errors: errors.translations|default({}),
+                tr_fields: [
+                    {name: 'title', label: 'content_page_title', type: 'input', max: rules.title_max},
+                    {name: 'group_name', label: 'content_new_group_name', type: 'input', max: rules.group_max},
+                    {name: 'content', label: 'content_body', type: 'rich', max: rules.content_max},
+                    {name: 'meta_title', label: 'meta_title', type: 'input', max: rules.meta_title_max},
+                    {name: 'meta_description', label: 'meta_description', type: 'textarea', rows: 3, max: rules.meta_description_max, recommended: 160}
+                ]
+            } %}
         </div>
 
         <div class="space-y-6">
@@ -121,7 +133,7 @@
     }
     existingGroup.addEventListener('change', setGroupInput);
     setGroupInput();
-    form.querySelectorAll('[data-command]').forEach(function (button) {
+    form.querySelectorAll('[data-main-toolbar] [data-command]').forEach(function (button) {
         button.addEventListener('mousedown', function (event) { event.preventDefault(); });
         button.addEventListener('click', function () {
             editor.focus();
@@ -156,4 +168,5 @@
     form.addEventListener('submit', function () { source.value = editor.innerHTML; });
 })();
 </script>
+{% include 'admin/_translations_script.twig' %}
 {% endblock %}

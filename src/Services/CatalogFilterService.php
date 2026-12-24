@@ -1,11 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Catalog\FilterQuery;
 use App\Models\Product;
 use App\Support\Cache\CacheInterface;
 use App\Support\Money;
+use App\Translation\CatalogTranslator;
+use App\Translation\TranslatedColumns;
+use App\Translation\TranslationSchema;
+use App\Translation\TranslationSql;
 use CoreCommerce\Core\Database\Connection;
 
 /**
@@ -22,7 +28,8 @@ class CatalogFilterService
     /** How long the filter widgets are kept (the counters may be this late; "Clear cache" in the admin drops them at once). */
     public const FILTERS_TTL = 60;
 
-    public function __construct(private CacheInterface $cache)
+    /** Without the translation services (null) everything is read in the main language. */
+    public function __construct(private CacheInterface $cache, private ?TranslationSql $sql = null, private ?CatalogTranslator $translator = null)
     {
     }
 
@@ -49,21 +56,27 @@ class CatalogFilterService
         $perPage = max(1, $perPage);
         $pages = max(1, (int) ceil($total / $perPage));
         $page = min($query->page, $pages);
+        // sorting by name follows the names the visitor sees
+        $tp = $this->columns(TranslationSchema::PRODUCT, 'p', 'pt');
+        $join = $query->sort === 'name' ? $tp->join() : '';
         $order = match ($query->sort) {
             'price_asc' => 'p.price ASC, p.id DESC',
             'price_desc' => 'p.price DESC, p.id DESC',
-            'name' => 'p.name ASC, p.id DESC',
+            'name' => $tp->col('name') . ' ASC, p.id DESC',
             default => 'p.id DESC',
         };
 
-        $stmt = $pdo->prepare("SELECT p.id FROM {$products} p WHERE {$where} ORDER BY {$order} LIMIT " . $perPage . ' OFFSET ' . (($page - 1) * $perPage));
+        $stmt = $pdo->prepare("SELECT p.id FROM {$products} p {$join} WHERE {$where} ORDER BY {$order} LIMIT " . $perPage . ' OFFSET ' . (($page - 1) * $perPage));
         $stmt->execute($params);
         $ids = array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
 
         $byId = [];
 
         if ($ids !== []) {
-            foreach (Product::whereIn('id', $ids)->get() as $product) {
+            $found = Product::whereIn('id', $ids)->get();
+            $found = $this->translator?->models(TranslationSchema::PRODUCT, $found) ?? $found;
+
+            foreach ($found as $product) {
                 $byId[(int) $product->id] = $product;
             }
         }
@@ -94,8 +107,9 @@ class CatalogFilterService
 
         $ids = array_values(array_unique(array_map('intval', $categoryIds)));
         sort($ids);
+        // the labels are in the visitor's language, so every language has its own entry
         $key = 'catalog_filters.v1.' . sha1((string) json_encode([
-            $ids, $query->priceMinCents, $query->priceMaxCents, $query->brands, $query->inStock, $query->choices, $query->flags, $query->numbers,
+            $this->columns(TranslationSchema::BRAND, 'b', 'bt')->locale(), $ids, $query->priceMinCents, $query->priceMaxCents, $query->brands, $query->inStock, $query->choices, $query->flags, $query->numbers,
         ]));
 
         return $this->cache->remember($key, self::FILTERS_TTL, fn (): array => $this->buildFilters($categoryIds, $query));
@@ -139,11 +153,12 @@ class CatalogFilterService
 
         if ((int) $stmt->fetchColumn() >= 1 || $query->brands !== []) {
             [$where, $params] = $this->where($categoryIds, $query, $defs, 'brand');
+            $tb = $this->columns(TranslationSchema::BRAND, 'b', 'bt');
             $stmt = $pdo->prepare(
-                "SELECT b.id, b.name, (SELECT COUNT(*) FROM {$products} p WHERE {$where} AND p.brand_id = b.id) AS cnt
-                   FROM {$brands} b
+                "SELECT b.id, {$tb->col('name')} AS name, (SELECT COUNT(*) FROM {$products} p WHERE {$where} AND p.brand_id = b.id) AS cnt
+                   FROM {$brands} b {$tb->join()}
                   WHERE b.id IN (SELECT p.brand_id FROM {$products} p WHERE {$inCategory[0]} AND p.brand_id IS NOT NULL)
-                  ORDER BY b.name"
+                  ORDER BY {$tb->col('name')}"
             );
             $stmt->execute(array_merge($params, $inCategory[1]));
             $options = [];
@@ -207,15 +222,16 @@ class CatalogFilterService
             }
 
             // select / multiselect: only the values that the products of the category really have
+            $tv = $this->columns(TranslationSchema::ATTRIBUTE_VALUE, 'v', 'vt');
             $stmt = $pdo->prepare(
-                "SELECT v.id, v.label, v.swatch,
+                "SELECT v.id, {$tv->col('label')} AS label, v.swatch,
                         (SELECT COUNT(*) FROM {$products} p WHERE {$where}
                             AND EXISTS (SELECT 1 FROM {$facets} f WHERE f.product_id = p.id AND f.attribute_id = v.attribute_id AND f.value_id = v.id)) AS cnt
-                   FROM {$values} v
+                   FROM {$values} v {$tv->join()}
                   WHERE v.attribute_id = ?
                     AND EXISTS (SELECT 1 FROM {$facets} f JOIN {$products} p ON p.id = f.product_id
                                  WHERE f.attribute_id = v.attribute_id AND f.value_id = v.id AND {$inCategory[0]})
-                  ORDER BY v.sort_order, v.label"
+                  ORDER BY v.sort_order, {$tv->col('label')}"
             );
             $stmt->execute(array_merge($params, [$id], $inCategory[1]));
             $selected = $query->choices[$id] ?? [];
@@ -245,7 +261,8 @@ class CatalogFilterService
     private function definitions(array $categoryIds): array
     {
         static $cache = [];
-        $cacheKey = implode(',', $categoryIds);
+        $ta = $this->columns(TranslationSchema::ATTRIBUTE, 'a', 'at');
+        $cacheKey = implode(',', $categoryIds) . '|' . $ta->locale();
 
         if (isset($cache[$cacheKey])) {
             return $cache[$cacheKey];
@@ -256,10 +273,10 @@ class CatalogFilterService
         $products = Connection::getQuotedTableName('products');
         $in = $this->in('p.category_id', $categoryIds);
         $stmt = Connection::getInstance()->prepare(
-            "SELECT a.id, a.name, a.type, a.unit, a.number_scale FROM {$attributes} a
+            "SELECT a.id, {$ta->col('name')} AS name, a.type, {$ta->col('unit')} AS unit, a.number_scale FROM {$attributes} a {$ta->join()}
               WHERE a.is_filterable = 1
                 AND EXISTS (SELECT 1 FROM {$facets} f JOIN {$products} p ON p.id = f.product_id WHERE f.attribute_id = a.id AND {$in[0]})
-              ORDER BY a.sort_order, a.name, a.id"
+              ORDER BY a.sort_order, {$ta->col('name')}, a.id"
         );
         $stmt->execute($in[1]);
         $defs = [];
@@ -351,6 +368,11 @@ class CatalogFilterService
         }
 
         return [implode(' AND ', $parts), $params];
+    }
+
+    private function columns(string $entity, string $alias, string $transAlias): TranslatedColumns
+    {
+        return $this->sql?->for($entity, $alias, $transAlias) ?? new TranslatedColumns($entity, $alias, $transAlias, null);
     }
 
     /** @param int[] $ids @return array{0: string, 1: int[]} */

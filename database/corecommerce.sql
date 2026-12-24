@@ -16,6 +16,16 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+-- attribute_group_translations
+CREATE TABLE IF NOT EXISTS `attribute_group_translations` (
+  `group_id` bigint unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `name` varchar(150) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`group_id`,`locale`),
+  CONSTRAINT `attribute_group_translations_group_fk` FOREIGN KEY (`group_id`) REFERENCES `attribute_groups` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- attribute_groups
 CREATE TABLE IF NOT EXISTS `attribute_groups` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -25,6 +35,27 @@ CREATE TABLE IF NOT EXISTS `attribute_groups` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `attribute_groups_name_unique` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- attribute_translations
+CREATE TABLE IF NOT EXISTS `attribute_translations` (
+  `attribute_id` bigint unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `name` varchar(150) DEFAULT NULL,
+  `unit` varchar(32) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`attribute_id`,`locale`),
+  CONSTRAINT `attribute_translations_attribute_fk` FOREIGN KEY (`attribute_id`) REFERENCES `attributes` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- attribute_value_translations
+CREATE TABLE IF NOT EXISTS `attribute_value_translations` (
+  `value_id` bigint unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `label` varchar(150) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`value_id`,`locale`),
+  CONSTRAINT `attribute_value_translations_value_fk` FOREIGN KEY (`value_id`) REFERENCES `attribute_values` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- attribute_values
@@ -63,6 +94,16 @@ CREATE TABLE IF NOT EXISTS `attributes` (
   KEY `attributes_group_index` (`group_id`,`sort_order`),
   KEY `attributes_filter_sort_index` (`is_filterable`,`sort_order`),
   CONSTRAINT `attributes_group_fk` FOREIGN KEY (`group_id`) REFERENCES `attribute_groups` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- brand_translations
+CREATE TABLE IF NOT EXISTS `brand_translations` (
+  `brand_id` bigint unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `name` varchar(150) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`brand_id`,`locale`),
+  CONSTRAINT `brand_translations_brand_fk` FOREIGN KEY (`brand_id`) REFERENCES `brands` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- brands
@@ -137,6 +178,19 @@ CREATE TABLE IF NOT EXISTS `category_attributes` (
   KEY `category_attributes_attribute_index` (`attribute_id`),
   CONSTRAINT `category_attributes_attribute_fk` FOREIGN KEY (`attribute_id`) REFERENCES `attributes` (`id`) ON DELETE CASCADE,
   CONSTRAINT `category_attributes_category_fk` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- category_translations
+CREATE TABLE IF NOT EXISTS `category_translations` (
+  `category_id` bigint unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `name` varchar(255) DEFAULT NULL,
+  `description` text DEFAULT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` varchar(500) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`category_id`,`locale`),
+  CONSTRAINT `category_translations_category_fk` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- checkout_rules
@@ -712,6 +766,19 @@ CREATE TABLE IF NOT EXISTS `product_reviews` (
   CONSTRAINT `product_reviews_parent_fk` FOREIGN KEY (`parent_id`) REFERENCES `product_reviews` (`id`) ON DELETE CASCADE,
   CONSTRAINT `product_reviews_product_fk` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE,
   CONSTRAINT `product_reviews_user_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- product_translations
+CREATE TABLE IF NOT EXISTS `product_translations` (
+  `product_id` bigint unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `name` varchar(255) DEFAULT NULL,
+  `description` text DEFAULT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` varchar(500) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`product_id`,`locale`),
+  CONSTRAINT `product_translations_product_fk` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- product_variants
@@ -1394,5 +1461,72 @@ UPDATE `categories` SET `image` = 'categories/739570274ef4d34e3ed6e0236d823464.w
 UPDATE `categories` SET `image` = 'categories/b9d74ec721398f6d2b2f9b509cf98eb3.webp' WHERE `slug` = 'samsung-tvs';
 UPDATE `categories` SET `image` = 'categories/5ff6b65b3128c5149fa7b989e37da41f.webp' WHERE `slug` = 'xiaomi-phones';
 UPDATE `categories` SET `image` = 'categories/371133672b43dd15f7a71fb447907390.webp' WHERE `slug` = 'motorola-phones';
+
+-- content_page_translations
+CREATE TABLE IF NOT EXISTS `content_page_translations` (
+  `page_id` bigint unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `title` varchar(150) DEFAULT NULL,
+  `group_name` varchar(100) DEFAULT NULL,
+  `content` longtext DEFAULT NULL,
+  `meta_title` varchar(255) DEFAULT NULL,
+  `meta_description` varchar(500) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`page_id`,`locale`),
+  CONSTRAINT `content_page_translations_fk` FOREIGN KEY (`page_id`) REFERENCES `content_pages` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- delivery_method_translations
+CREATE TABLE IF NOT EXISTS `delivery_method_translations` (
+  `delivery_method_id` int unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `name` varchar(150) DEFAULT NULL,
+  `description` varchar(500) DEFAULT NULL,
+  `pickup_address` varchar(500) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`delivery_method_id`,`locale`),
+  CONSTRAINT `delivery_method_translations_fk` FOREIGN KEY (`delivery_method_id`) REFERENCES `delivery_methods` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- payment_method_translations
+CREATE TABLE IF NOT EXISTS `payment_method_translations` (
+  `payment_method_id` int unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `name` varchar(150) DEFAULT NULL,
+  `description` varchar(500) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`payment_method_id`,`locale`),
+  CONSTRAINT `payment_method_translations_fk` FOREIGN KEY (`payment_method_id`) REFERENCES `payment_methods` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- home_banner_translations
+CREATE TABLE IF NOT EXISTS `home_banner_translations` (
+  `banner_id` int unsigned NOT NULL,
+  `locale` varchar(16) NOT NULL,
+  `desktop_image` char(32) DEFAULT NULL,
+  `mobile_image` char(32) DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`banner_id`,`locale`),
+  CONSTRAINT `home_banner_translations_fk` FOREIGN KEY (`banner_id`) REFERENCES `home_banners` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- update_log (history of System → Updates)
+CREATE TABLE IF NOT EXISTS `update_log` (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  from_version VARCHAR(20) NOT NULL,
+  to_version VARCHAR(20) NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  files_new INT UNSIGNED NOT NULL DEFAULT 0,
+  files_changed INT UNSIGNED NOT NULL DEFAULT 0,
+  files_removed INT UNSIGNED NOT NULL DEFAULT 0,
+  migrations INT UNSIGNED NOT NULL DEFAULT 0,
+  modified_files TEXT NULL,
+  backup_files VARCHAR(120) NULL,
+  backup_db VARCHAR(190) NULL,
+  error TEXT NULL,
+  started_at DATETIME NOT NULL,
+  finished_at DATETIME NOT NULL,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

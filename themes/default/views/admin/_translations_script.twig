@@ -1,0 +1,128 @@
+<style nonce="{{ csp_nonce() }}">
+.editor-tool { display:inline-flex; align-items:center; justify-content:center; min-height:2.25rem; min-width:2.25rem; gap:.35rem; border:1px solid #cbd5e1; border-radius:.375rem; background:#fff; padding:.35rem .6rem; color:#334155; font-size:.875rem; }
+.editor-tool:hover { background:#f1f5f9; }
+.product-editor h2 { margin:1.1rem 0 .5rem; font-size:1.35rem; font-weight:700; line-height:1.3; }
+.product-editor p { margin:.6rem 0; }
+.product-editor ul { margin:.6rem 0; list-style:disc; padding-left:1.5rem; }
+.product-editor ol { margin:.6rem 0; list-style:decimal; padding-left:1.5rem; }
+.product-editor a { color:#1d4ed8; text-decoration:underline; }
+.product-editor img { max-width:100%; height:auto; border-radius:.375rem; }
+</style>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    var ON = ['bg-blue-600', 'text-white', 'border-blue-600'];
+    var OFF = ['bg-white', 'text-slate-700', 'border-slate-300', 'hover:bg-slate-50'];
+
+    // Formatting editors of the html fields (formatting only, no pictures; the server sanitizes the HTML again on save).
+    var editors = document.querySelectorAll('[data-html-field]');
+    if (editors.length > 0) {
+        try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
+    }
+    editors.forEach(function (field) {
+        var editor = field.querySelector('[data-html-editor]');
+        var source = field.querySelector('textarea');
+        var form = field.closest('form');
+        function sync() {
+            var empty = editor.textContent.trim() === '' && !editor.querySelector('a, li, img');
+            source.value = empty ? '' : editor.innerHTML;
+        }
+        field.querySelectorAll('.editor-tool[data-command]').forEach(function (button) {
+            button.addEventListener('mousedown', function (event) { event.preventDefault(); });
+            button.addEventListener('click', function () {
+                editor.focus();
+                document.execCommand(button.dataset.command, false, button.dataset.value || null);
+                sync();
+                editor.dispatchEvent(new Event('input', {bubbles: true}));
+            });
+        });
+        var link = field.querySelector('[data-editor-link]');
+        link.addEventListener('mousedown', function (event) { event.preventDefault(); });
+        link.addEventListener('click', function () {
+            editor.focus();
+            var url = window.prompt(editor.dataset.linkPrompt);
+            if (url && /^(https?:\/\/|mailto:|tel:|\/)/i.test(url.trim())) {
+                document.execCommand('createLink', false, url.trim());
+                sync();
+                editor.dispatchEvent(new Event('input', {bubbles: true}));
+            }
+        });
+        // Pasted text arrives as plain text: no styles or hidden markup from Word or web pages.
+        editor.addEventListener('paste', function (event) {
+            event.preventDefault();
+            var text = (event.clipboardData || window.clipboardData).getData('text/plain');
+            document.execCommand('insertText', false, text);
+            sync();
+        });
+        editor.addEventListener('input', sync);
+
+        // pictures (only "rich" fields have the button)
+        var picture = field.querySelector('[data-tr-image]');
+        if (picture && form) {
+            var file = field.querySelector('[data-tr-file]');
+            var error = field.querySelector('[role="alert"]');
+            picture.addEventListener('click', function () { file.click(); });
+            file.addEventListener('change', function () {
+                var image = file.files && file.files[0];
+                if (!image) return;
+                error.classList.add('hidden');
+                var body = new FormData();
+                body.append('csrf_token', form.querySelector('input[name="csrf_token"]').value);
+                body.append('image', image);
+                fetch(form.dataset.uploadUrl, {method: 'POST', body: body, credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+                    .then(function (response) { return response.json().then(function (data) { if (!response.ok || !data.ok) throw new Error(data.message || form.dataset.msgUploadError); return data; }); })
+                    .then(function (data) {
+                        editor.focus();
+                        document.execCommand('insertImage', false, data.url);
+                        var inserted = editor.querySelector('img[src="' + data.url + '"]');
+                        if (inserted) { inserted.alt = image.name.replace(/\.[^.]+$/, '').slice(0, 250); inserted.loading = 'lazy'; }
+                        sync();
+                        editor.dispatchEvent(new Event('input', {bubbles: true}));
+                        file.value = '';
+                    })
+                    .catch(function (failure) { error.textContent = failure.message || form.dataset.msgUploadError; error.classList.remove('hidden'); file.value = ''; });
+            });
+        }
+        if (form) form.addEventListener('submit', sync, true);
+    });
+
+    document.querySelectorAll('[data-translations]').forEach(function (box) {
+        var tabs = Array.prototype.slice.call(box.querySelectorAll('[role="tab"]'));
+        var panels = Array.prototype.slice.call(box.querySelectorAll('[role="tabpanel"]'));
+
+        function select(tab, focus) {
+            tabs.forEach(function (t) {
+                var on = t === tab;
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                t.tabIndex = on ? 0 : -1;
+                ON.forEach(function (c) { t.classList.toggle(c, on); });
+                OFF.forEach(function (c) { t.classList.toggle(c, !on); });
+                t.classList.remove('border-red-500');
+            });
+            panels.forEach(function (p) { p.classList.toggle('hidden', p.id !== tab.getAttribute('aria-controls')); });
+            if (focus) tab.focus();
+        }
+
+        tabs.forEach(function (tab, i) {
+            tab.addEventListener('click', function () { select(tab, false); });
+            tab.addEventListener('keydown', function (event) {
+                var next = null;
+                if (event.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+                else if (event.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+                if (next) { event.preventDefault(); select(next, true); }
+            });
+        });
+
+        // a dot on the tab of every language that has some text
+        function mark() {
+            tabs.forEach(function (tab) {
+                var panel = document.getElementById(tab.getAttribute('aria-controls'));
+                var filled = Array.prototype.some.call(panel.querySelectorAll('input, textarea'), function (field) { return field.value.trim() !== ''; });
+                var dot = tab.querySelector('[data-filled]');
+                if (dot) dot.classList.toggle('hidden', !filled);
+            });
+        }
+        box.addEventListener('input', mark);
+        mark();
+    });
+})();
+</script>

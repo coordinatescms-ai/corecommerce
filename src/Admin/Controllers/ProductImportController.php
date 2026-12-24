@@ -155,11 +155,18 @@ class ProductImportController extends BaseController
         $comma = $delimiter === ';';
         $price = static fn (string $value): string => $comma ? str_replace('.', ',', $value) : $value;
 
-        $rows = [
-            ProductRowImporter::COLUMNS,
-            ['EX-HEAD-001', $this->t('import_example_name_1'), $price('59.90'), $price('79.90'), '25', '', $this->t('import_example_brand'), $this->t('import_example_description_1'), '', $price('0.25'), '18', '16', '8', ''],
-            ['EX-CABLE-001', $this->t('import_example_name_2'), $price('9.50'), '', '120', '', $this->t('import_example_brand'), '', '', $price('0.05'), '', '', '', ''],
+        $examples = [
+            ['sku' => 'EX-HEAD-001', 'name' => $this->t('import_example_name_1'), 'price' => $price('59.90'), 'old_price' => $price('79.90'), 'stock' => '25',
+                'brand' => $this->t('import_example_brand'), 'description' => $this->t('import_example_description_1'), 'weight' => $price('0.25'), 'length' => '18', 'width' => '16', 'height' => '8'],
+            ['sku' => 'EX-CABLE-001', 'name' => $this->t('import_example_name_2'), 'price' => $price('9.50'), 'stock' => '120', 'brand' => $this->t('import_example_brand'), 'weight' => $price('0.05')],
         ];
+        // the columns of the other languages of the shop are at the end, empty in the examples
+        $columns = $this->make(ProductRowImporter::class)->columns();
+        $rows = [$columns];
+
+        foreach ($examples as $example) {
+            $rows[] = array_map(static fn (string $column): string => $example[$column] ?? '', $columns);
+        }
 
         $this->download('product-import-template.csv', CsvText::encode($rows, $delimiter));
     }

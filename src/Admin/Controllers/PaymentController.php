@@ -127,6 +127,12 @@ class PaymentController extends BaseController
 
     private function form(?array $method, array $values, array $errors = [], array $params = []): void
     {
+        $translations = $this->make(\App\Translation\TranslationForm::class);
+
+        if ($method !== null && !isset($values['translations'])) {
+            $values['translations'] = $translations->stored(\App\Translation\TranslationSchema::PAYMENT_METHOD, (int) $method['id']);
+        }
+
         $gateways = [];
 
         foreach ($this->gatewayNames() as $code => $name) {
@@ -141,6 +147,7 @@ class PaymentController extends BaseController
         $this->view('admin/settings/payment_method', [
             'user' => Auth::user(),
             'active_tab' => 'payment',
+            'translation_languages' => $translations->languages(),
             'method' => $method,
             'values' => $values,
             'errors' => $errors,

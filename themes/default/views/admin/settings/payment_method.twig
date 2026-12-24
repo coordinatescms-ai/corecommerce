@@ -36,6 +36,17 @@
                 <input type="checkbox" name="is_enabled" value="1" class="rounded border-slate-300"{% if values.is_enabled %} checked{% endif %}>
                 {{ translator.trans('payment_method_enabled') }}
             </label>
+            <div class="mb-5">
+            {% include 'admin/_translations.twig' with {
+                tr_languages: translation_languages,
+                tr_values: values.translations|default({}),
+                tr_errors: e.translations|default({}),
+                tr_fields: [
+                    {name: 'name', label: 'payment_method_name', type: 'input', max: 150},
+                    {name: 'description', label: 'payment_method_description', type: 'textarea', max: 500, rows: 2}
+                ]
+            } %}
+            </div>
             <div class="flex flex-wrap gap-3">
                 <button type="submit" class="inline-flex items-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">{{ translator.trans('save') }}</button>
                 <a href="/admin/settings/payment" class="inline-flex items-center rounded-md border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('cancel') }}</a>
@@ -43,4 +54,8 @@
         </div>
     </section>
 </form>
+{% endblock %}
+
+{% block scripts %}
+{% include 'admin/_translations_script.twig' %}
 {% endblock %}

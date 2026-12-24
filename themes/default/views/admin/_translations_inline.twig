@@ -1,0 +1,41 @@
+{#
+    Translations of the short texts of one row of a list (a brand, a group of attributes). Put it inside the form of the row:
+    the texts are posted as translations[<language>][<field>]. Without JavaScript: a plain <details> block.
+
+    tr_languages : [{code, label}]            languages to translate into (none = nothing is shown)
+    tr_fields    : [{name, label, max}]       label is a translation key
+    tr_values    : {code: {field: text}}      what to show in the fields
+    tr_errors    : {"code.field": {code, params}}
+    tr_id        : prefix of the element ids, unique on the page
+#}
+{% set tr_prefix = tr_id|default('tri') %}
+{% set tr_errors = tr_errors|default({}) %}
+{% set tr_values = tr_values|default({}) %}
+{% if tr_languages|length > 0 %}
+{% set has_text = tr_values|filter(row => row|filter(v => v is not null and v != '')|length > 0)|length > 0 %}
+<details class="mt-2"{% if has_text or tr_errors is not empty %} open{% endif %}>
+    <summary class="cursor-pointer text-xs font-medium text-slate-600 hover:text-slate-900">{{ translator.trans('translations_title') }}</summary>
+    <div class="mt-2 space-y-2">
+        {% for lang in tr_languages %}
+        <div class="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3">
+            <span class="sm:w-40 shrink-0 text-sm text-slate-700 pt-2">{{ lang.label }}</span>
+            <div class="flex-1 min-w-0 space-y-2">
+                {% for field in tr_fields %}
+                {% set fid = tr_prefix ~ '-' ~ lang.code ~ '-' ~ field.name %}
+                {% set ekey = lang.code ~ '.' ~ field.name %}
+                {% set has_error = tr_errors[ekey] is defined %}
+                <div>
+                    <input id="{{ fid }}" name="translations[{{ lang.code }}][{{ field.name }}]" type="text" maxlength="{{ field.max }}" autocomplete="off"
+                           value="{{ (tr_values[lang.code] is defined and tr_values[lang.code][field.name] is defined) ? tr_values[lang.code][field.name] : '' }}"
+                           placeholder="{{ translator.trans(field.label) }}" aria-label="{{ lang.label }}: {{ translator.trans(field.label) }}"
+                           aria-invalid="{{ has_error ? 'true' : 'false' }}"{% if has_error %} aria-describedby="{{ fid }}-error"{% endif %}
+                           class="block w-full rounded-md border px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 {{ has_error ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-500' }}">
+                    {% if has_error %}<p id="{{ fid }}-error" class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(tr_errors[ekey].code, tr_errors[ekey].params) }}</p>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</details>
+{% endif %}

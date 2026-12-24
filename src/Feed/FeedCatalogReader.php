@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Feed;
 
+use App\Translation\TranslationRepository;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
 
 /**
@@ -12,9 +14,37 @@ use CoreCommerce\Core\Database\Connection;
  * Every product has at least one SKU (product_variants); prices are already in the currency of the site.
  *
  * A plugin that needs one more column of `products` overrides extraColumns() and extraFields().
+ *
+ * The texts are in the main language of the shop. For a feed in another language call withLocale('de') first: names,
+ * descriptions, brands, categories, attributes and values come translated, a missing translation stays in the main
+ * language. Pass null (not the code of the main language) for the main language.
  */
 class FeedCatalogReader
 {
+    private ?string $locale = null;
+
+    /** A copy of this reader that gives the texts in this language; this reader stays as it is. */
+    public function withLocale(?string $locale): static
+    {
+        $reader = clone $this;
+        $reader->locale = $locale !== null && TranslationSchema::isLocale($locale) ? $locale : null;
+
+        return $reader;
+    }
+
+    /**
+     * The address of a shop page in the language of this reader, for links inside a feed: path('/products/x') is
+     * '/de/products/x' for a German reader and stays as it is for the main language.
+     */
+    public function path(string $path): string
+    {
+        if ($this->locale === null) {
+            return $path;
+        }
+
+        return \CoreCommerce\Core\Application::getInstance()->getContainer()->make(\App\Http\LocaleUrl::class)->add($path, $this->locale);
+    }
+
     /**
      * The next products after $afterId with everything the feed needs.
      *
@@ -26,12 +56,15 @@ class FeedCatalogReader
     {
         $pdo = Connection::getInstance();
         $stmt = $pdo->prepare(
-            'SELECT p.id, p.name, p.slug, p.description, p.category_id, p.has_options' . $this->extraColumns() . ', b.name AS brand FROM ' . $this->t('products') . ' p LEFT JOIN ' . $this->t('brands') . ' b ON b.id = p.brand_id WHERE p.id > ? ORDER BY p.id LIMIT ' . max(1, min(1000, $limit))
+            'SELECT p.id, p.name, p.slug, p.description, p.category_id, p.has_options, p.brand_id AS brand_key' . $this->extraColumns() . ', b.name AS brand FROM ' . $this->t('products') . ' p LEFT JOIN ' . $this->t('brands') . ' b ON b.id = p.brand_id WHERE p.id > ? ORDER BY p.id LIMIT ' . max(1, min(1000, $limit))
         );
         $stmt->execute([$afterId]);
         $products = [];
+        $brandIds = [];
 
         foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $brandIds[(int) $row['id']] = (int) ($row['brand_key'] ?? 0);
+            unset($row['brand_key']);
             $products[(int) $row['id']] = [
                 'id' => (int) $row['id'], 'name' => (string) $row['name'], 'slug' => (string) $row['slug'], 'description' => (string) ($row['description'] ?? ''),
                 'category_id' => $row['category_id'] === null ? null : (int) $row['category_id'], 'has_options' => (bool) $row['has_options'],
@@ -83,6 +116,10 @@ class FeedCatalogReader
 
         $this->staticAttributes($products, $ids, $in);
 
+        if ($this->locale !== null) {
+            $this->translate($products, $brandIds);
+        }
+
         return array_values($products);
     }
 
@@ -96,6 +133,8 @@ class FeedCatalogReader
     {
         $rows = Connection::getInstance()->query('SELECT id, name, parent_id FROM ' . $this->t('categories') . ' ORDER BY name')->fetchAll(\PDO::FETCH_ASSOC);
 
+        $rows = $this->translatedRows($rows, TranslationSchema::CATEGORY);
+
         return array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'parent_id' => $r['parent_id'] === null || (int) $r['parent_id'] === 0 ? null : (int) $r['parent_id']], $rows);
     }
 
@@ -104,7 +143,91 @@ class FeedCatalogReader
     {
         $rows = Connection::getInstance()->query('SELECT id, name, type, unit FROM ' . $this->t('attributes') . ' ORDER BY sort_order, name')->fetchAll(\PDO::FETCH_ASSOC);
 
+        $rows = $this->translatedRows($rows, TranslationSchema::ATTRIBUTE);
+
         return array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'type' => (string) $r['type'], 'unit' => $r['unit'] === null ? null : (string) $r['unit']], $rows);
+    }
+
+    /**
+     * Puts the translated texts over the main-language ones. A new repository every time: a feed goes through the whole
+     * catalogue, so nothing is kept between the chunks.
+     *
+     * @param array<int,array<string,mixed>> $products by id
+     * @param array<int,int> $brandIds product id => brand id (0 = none)
+     */
+    private function translate(array &$products, array $brandIds): void
+    {
+        $attributeIds = [];
+        $valueIds = [];
+
+        foreach ($products as $product) {
+            foreach ($product['attributes'] as $attribute) {
+                $attributeIds[] = $attribute['id'];
+                array_push($valueIds, ...array_filter(array_column($attribute['values'], 'id')));
+            }
+
+            foreach ($product['variants'] as $variant) {
+                array_push($attributeIds, ...array_column($variant['options'], 'attribute_id'));
+                array_push($valueIds, ...array_column($variant['options'], 'value_id'));
+            }
+        }
+
+        $repository = new TranslationRepository();
+        $locale = (string) $this->locale;
+        $own = $repository->findMany(TranslationSchema::PRODUCT, array_keys($products), $locale);
+        $brands = $repository->findMany(TranslationSchema::BRAND, $brandIds, $locale);
+        $names = $repository->findMany(TranslationSchema::ATTRIBUTE, $attributeIds, $locale);
+        $labels = $repository->findMany(TranslationSchema::ATTRIBUTE_VALUE, $valueIds, $locale);
+
+        foreach ($products as $id => &$product) {
+            $product['name'] = $own[$id]['name'] ?? $product['name'];
+            $product['description'] = $own[$id]['description'] ?? $product['description'];
+            $product['brand'] = $brands[$brandIds[$id]]['name'] ?? $product['brand'];
+
+            foreach ($product['variants'] as &$variant) {
+                foreach ($variant['options'] as &$option) {
+                    $option['name'] = $names[$option['attribute_id']]['name'] ?? $option['name'];
+                    $option['unit'] = $names[$option['attribute_id']]['unit'] ?? $option['unit'];
+                    $option['label'] = $labels[$option['value_id']]['label'] ?? $option['label'];
+                }
+
+                unset($option);
+            }
+
+            unset($variant);
+
+            foreach ($product['attributes'] as &$attribute) {
+                $attribute['name'] = $names[$attribute['id']]['name'] ?? $attribute['name'];
+                $attribute['unit'] = $names[$attribute['id']]['unit'] ?? $attribute['unit'];
+
+                foreach ($attribute['values'] as &$value) {
+                    if ($value['id'] !== null) {
+                        $value['label'] = $labels[$value['id']]['label'] ?? $value['label'];
+                    }
+                }
+
+                unset($value);
+            }
+
+            unset($attribute);
+        }
+
+        unset($product);
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $rows each with id, name and possibly unit
+     * @return array<int,array<string,mixed>>
+     */
+    private function translatedRows(array $rows, string $entity): array
+    {
+        if ($this->locale === null) {
+            return $rows;
+        }
+
+        $texts = (new TranslationRepository())->findMany($entity, array_column($rows, 'id'), $this->locale);
+
+        return array_map(static fn (array $row): array => array_merge($row, array_intersect_key($texts[(int) $row['id']] ?? [], $row)), $rows);
     }
 
     /** The static attributes of the products: dictionary values, numbers (with the scale of the attribute) and yes/no flags. */

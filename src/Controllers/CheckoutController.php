@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
+use App\Cart\CartTranslator;
 use App\Services\CheckoutService;
 use App\Services\CountryOptionsService;
 use App\Services\CurrencyService;
@@ -115,7 +118,7 @@ class CheckoutController extends BaseController
         $this->view('checkout', [
             'values' => $values,
             'errors' => $state['errors'],
-            'problems' => array_map(fn (array $p): string => $this->text($p['key'], $p['params']), $state['problems']),
+            'problems' => $this->problemTexts($state),
             'token' => $_SESSION[self::TOKEN],
             'show_country' => $service->countryChoiceVisible(),
             'country_options' => $service->countryChoiceVisible() ? $countries->options($locale, [$country]) : [],
@@ -125,7 +128,7 @@ class CheckoutController extends BaseController
             'delivery_options' => $service->deliveryOptions($country),
             'payment_options' => $service->paymentOptions(),
             'summary' => $this->summaryData($state),
-            'cart_items' => $state['lines'],
+            'cart_items' => $this->make(CartTranslator::class)->checkoutLines($state['lines']),
             'limits' => ['name' => CheckoutService::NAME_MAX, 'email' => CheckoutService::EMAIL_MAX, 'comment' => CheckoutService::COMMENT_MAX, 'address' => CheckoutService::ADDRESS_MAX],
             'address_required' => $service->addressRequired($state['method']),
             'phone_country' => $country,
@@ -168,7 +171,7 @@ class CheckoutController extends BaseController
             'rows' => $rows,
             'delivery' => $delivery,
             'total' => $money($state['total_cents']),
-            'problems' => array_map(fn (array $p): string => $this->text($p['key'], $p['params']), $state['problems']),
+            'problems' => $this->problemTexts($state),
             'errors' => $errors,
             'hidden_delivery' => $state['outcome']?->hiddenDelivery ?? [],
             'hidden_payment' => $state['outcome']?->hiddenPayment ?? [],
@@ -177,6 +180,14 @@ class CheckoutController extends BaseController
             'postcode_required' => $this->make(CheckoutService::class)->postcodeRequired($input['country']),
             'address_required' => $this->make(CheckoutService::class)->addressRequired($state['method']),
         ];
+    }
+
+    /** @return string[] the problems of the order as sentences, product names in the visitor's language */
+    private function problemTexts(array $state): array
+    {
+        $problems = $this->make(CartTranslator::class)->problems($state['problems'], $state['lines']);
+
+        return array_map(fn (array $p): string => $this->text($p['key'], $p['params']), $problems);
     }
 
     private function defaults(): array

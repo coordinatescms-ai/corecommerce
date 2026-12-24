@@ -15,6 +15,12 @@ use App\Import\CsvText;
 use App\Import\ImportImageDownloader;
 use App\Import\ImportImages;
 use App\Import\ProductImportService;
+use App\Support\LocalePolicy;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationInput;
+use App\Translation\TranslationRepository;
+use App\Translation\TranslationSchema;
+use CoreCommerce\Core\I18n\LocaleManager;
 use CoreCommerce\Core\Database\Connection;
 
 $failed = 0;
@@ -22,6 +28,26 @@ $check = static function (string $name, bool $ok, string $detail = '') use (&$fa
     echo ($ok ? '  ok   ' : '  FAIL ') . $name . ($ok || $detail === '' ? '' : '  (' . $detail . ')') . "\n";
     $failed += $ok ? 0 : 1;
 };
+
+// the languages of the test do not depend on the settings of the database: main Ukrainian, also English and German
+$policy = new class () extends LocalePolicy {
+    public function __construct()
+    {
+    }
+
+    public function defaultLocale(): string
+    {
+        return 'uk';
+    }
+
+    public function choices(): array
+    {
+        return ['uk', 'en', 'de'];
+    }
+};
+$repo = new TranslationRepository();
+$form = new TranslationForm($repo, new TranslationInput(), $policy, new LocaleManager('uk', ['uk', 'en', 'de']));
+$app->getContainer()->singleton(TranslationForm::class, static fn () => $form);
 
 // ---- the text of the file
 $win = mb_convert_encoding("sku;name;price\nA-1;Навушники;12,50\n", 'Windows-1251', 'UTF-8');
@@ -301,6 +327,34 @@ $check('local photos: 1 added, the fake file failed, files untouched', $lfin['ph
 unlink($png);
 
 unlink($path);
+// ---- translations: columns by language
+$translated = static function (string $sku) use ($pdo, $repo): array {
+    $id = (int) $pdo->query("SELECT product_id FROM product_variants WHERE sku = '$sku'")->fetchColumn();
+
+    return $repo->find(TranslationSchema::PRODUCT, $id);
+};
+file_put_contents($path, "sku;name;price;brand;name_en;description_en;name_de;meta_title;meta_title_en;name_uk\nIMPTEST-T1;Товар;10;IMPTEST Brand;Item;<p>Text</p><script>x()</script>;;Заголовок;Title;x\n");
+[$tid, $tpre, $tfin] = $runImport($service, $path, 'lang.csv');
+$first = $translated('IMPTEST-T1');
+$check('translations: created with the product, description cleaned, empty language not stored', $tfin['created'] === 1 && ($first['en']['name'] ?? '') === 'Item' && ($first['en']['meta_title'] ?? '') === 'Title'
+    && str_contains((string) ($first['en']['description'] ?? ''), 'Text') && !str_contains((string) ($first['en']['description'] ?? ''), 'script') && !isset($first['de']), json_encode([$tfin, $first]));
+$check('translations: the column of the main language is unknown', $tfin['ignored_columns'] === ['name_uk'], json_encode($tfin['ignored_columns']));
+
+file_put_contents($path, "sku;name_de;meta_title_en\nIMPTEST-T1;Ware;\n");
+[, , $tfin] = $runImport($service, $path, 'lang2.csv');
+$second = $translated('IMPTEST-T1');
+$check('translations: another language added, the stored ones kept', $tfin['updated'] === 1 && ($second['de']['name'] ?? '') === 'Ware' && ($second['en']['name'] ?? '') === 'Item' && ($second['en']['meta_title'] ?? '') === 'Title', json_encode([$tfin, $second]));
+
+file_put_contents($path, "sku;name_en\nIMPTEST-T1;Item two\n");
+[, , $tfin] = $runImport($service, $path, 'lang3.csv');
+$third = $translated('IMPTEST-T1');
+$check('translations: one field changed, the others of the language kept', ($third['en']['name'] ?? '') === 'Item two' && ($third['en']['meta_title'] ?? '') === 'Title' && ($third['en']['description'] ?? '') === ($first['en']['description'] ?? null), json_encode($third));
+
+file_put_contents($path, "sku;name_de;price\nIMPTEST-T1;" . str_repeat('a', 256) . ";11\n");
+[$lid2, , $tfin] = $runImport($service, $path, 'lang4.csv');
+$long = $service->issues($lid2);
+$check('translations: too long a text is an error of its column, the row is not written', $tfin['failed'] === 1 && ($long[0]['column'] ?? '') === 'name_de' && ($long[0]['code'] ?? '') === 'translation_error_too_long' && ($translated('IMPTEST-T1')['de']['name'] ?? '') === 'Ware', json_encode([$tfin, $long]));
+
 $cleanup();
 array_map('unlink', glob($dir . '/{*,.[!.]*}', GLOB_BRACE) ?: []);
 @rmdir($dir);

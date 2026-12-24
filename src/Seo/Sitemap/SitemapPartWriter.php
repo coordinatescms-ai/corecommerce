@@ -22,7 +22,8 @@ final class SitemapPartWriter
     {
     }
 
-    public function add(string $loc, ?string $lastmod): void
+    /** @param array<string,string> $alternates hreflang => address of the same page */
+    public function add(string $loc, ?string $lastmod, array $alternates = []): void
     {
         if ($this->handle === null) {
             $this->open();
@@ -31,7 +32,13 @@ final class SitemapPartWriter
             $this->open();
         }
 
-        fwrite($this->handle, '  <url><loc>' . SitemapGenerator::e($loc) . '</loc>' . ($lastmod !== null ? '<lastmod>' . $lastmod . '</lastmod>' : '') . '</url>' . "\n");
+        $links = '';
+
+        foreach ($alternates as $language => $href) {
+            $links .= '<xhtml:link rel="alternate" hreflang="' . SitemapGenerator::e($language) . '" href="' . SitemapGenerator::e($href) . '"/>';
+        }
+
+        fwrite($this->handle, '  <url><loc>' . SitemapGenerator::e($loc) . '</loc>' . ($lastmod !== null ? '<lastmod>' . $lastmod . '</lastmod>' : '') . $links . '</url>' . "\n");
         $this->inPart++;
     }
 
@@ -62,7 +69,7 @@ final class SitemapPartWriter
 
         $this->handle = $handle;
         $this->inPart = 0;
-        fwrite($this->handle, '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="' . self::NS . '">' . "\n");
+        fwrite($this->handle, '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="' . self::NS . '" xmlns:xhtml="http://www.w3.org/1999/xhtml">' . "\n");
     }
 
     private function close(): void

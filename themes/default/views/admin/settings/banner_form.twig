@@ -48,6 +48,37 @@
         </div>
     </section>
 
+    {% if picture_languages is not empty %}
+    <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="banner-languages-title">
+        <h2 id="banner-languages-title" class="mb-1 text-lg font-semibold text-slate-900">{{ translator.trans('translations_title') }}</h2>
+        <p class="mb-4 text-sm text-slate-600">{{ translator.trans('banner_languages_hint') }}</p>
+        {% for language in picture_languages %}
+        <fieldset class="mb-5">
+            <legend class="mb-2 text-sm font-semibold text-slate-800">{{ language.label }}</legend>
+            <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+                {% for kind in ['desktop', 'mobile'] %}
+                {% set field = kind ~ '_image_' ~ language.code %}
+                {% set current = language_pictures[language.code][kind]|default(null) %}
+                <div>
+                    <label for="banner-{{ kind }}-{{ language.code }}" class="mb-1 block text-sm font-medium text-slate-800">{{ translator.trans('banner_image_' ~ kind) }}</label>
+                    <div data-preview class="mb-2 flex {{ kind == 'desktop' ? 'aspect-[16/5]' : 'aspect-square max-w-[12rem]' }} items-center justify-center overflow-hidden rounded border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400">
+                        {% if current %}<img src="{{ current }}" alt="" class="h-full w-full object-cover">{% else %}{{ translator.trans('banner_no_picture') }}{% endif %}
+                    </div>
+                    <input id="banner-{{ kind }}-{{ language.code }}" name="{{ field }}" type="file" accept="image/jpeg,image/png,image/webp" data-file
+                           class="block w-full text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-blue-700" aria-invalid="{{ errors[field] is defined ? 'true' : 'false' }}">
+                    <p class="mt-1 hidden text-sm text-red-600" role="alert" data-client-error></p>
+                    {{ f.err(errors, params, field, translator) }}
+                    {% if current %}
+                    <label class="mt-2 inline-flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" name="remove_{{ kind }}_{{ language.code }}" value="1" class="rounded border-slate-300"> {{ translator.trans('banner_remove_picture') }}</label>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </fieldset>
+        {% endfor %}
+    </section>
+    {% endif %}
+
     <section class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="banner-preview-title">
         <h2 id="banner-preview-title" class="mb-1 text-lg font-semibold text-slate-900">{{ translator.trans('banner_preview') }}</h2>
         <p class="mb-4 text-sm text-slate-600">{{ translator.trans('banner_preview_hint') }}</p>
@@ -153,6 +184,8 @@
                 if (!img) { preview.textContent = ''; img = document.createElement('img'); img.alt = ''; img.className = 'h-full w-full object-cover'; preview.appendChild(img); }
                 img.src = URL.createObjectURL(file);
             }
+            // the phone preview shows the pictures of the main language only
+            if (input.id !== 'banner-mobile' && input.id !== 'banner-desktop') return;
             urls[input.id === 'banner-mobile' ? 'mobile' : 'desktop'] = file ? URL.createObjectURL(file) : null;
             drawPhone();
         });

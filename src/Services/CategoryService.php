@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Category;
 use App\Support\Slugger;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\Database\Connection;
 use CoreCommerce\Core\TransactionManager;
 
@@ -25,7 +29,7 @@ class CategoryService
     private const IMAGE_DIRECTORY = 'categories';
     private const ICON_DIRECTORY = 'category-icons';
 
-    public function __construct(private ImageUploader $images)
+    public function __construct(private ImageUploader $images, private TranslationForm $translations)
     {
     }
 
@@ -166,6 +170,13 @@ class CategoryService
 
         $this->validatePopularity($values, $errors);
 
+        $translated = $this->translations->clean(TranslationSchema::CATEGORY, $input['translations'] ?? null);
+        $values['translations'] = $translated['rows'];
+
+        if ($translated['errors'] !== []) {
+            $errors['translations'] = $translated['errors'];
+        }
+
         $upload = ['path' => null, 'error' => null];
         $iconUpload = ['path' => null, 'error' => null];
 
@@ -219,7 +230,7 @@ class CategoryService
         }
 
         try {
-            $category = TransactionManager::transaction(function () use ($existing, $values, $newImage, $newIcon) {
+            $category = TransactionManager::transaction(function () use ($existing, $values, $newImage, $newIcon, $translated) {
                 $category = $existing ?? new Category();
 
                 $category->name = $values['name'];
@@ -233,6 +244,7 @@ class CategoryService
                 $category->show_in_carousel = $values['show_in_carousel'] ? 1 : 0;
                 $category->carousel_popularity = $values['carousel_popularity'];
                 $category->save();
+                $this->translations->save(TranslationSchema::CATEGORY, (int) $category->id, $translated['rows']);
 
                 return $category;
             });

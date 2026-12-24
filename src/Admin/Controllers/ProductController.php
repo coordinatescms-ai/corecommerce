@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Admin\Controllers;
 
 use App\Models\Product;
@@ -10,6 +12,8 @@ use App\Services\ProductImageProcessor;
 use App\Services\ProductOptionService;
 use App\Services\ProductImageService;
 use App\Services\ProductService;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Controllers\BaseController;
 use CoreCommerce\Core\Http\Flash;
 use CoreCommerce\Core\Security\Auth;
@@ -21,7 +25,26 @@ class ProductController extends BaseController
         $search = mb_substr(trim($this->request()->query->string('q')), 0, 100);
         $page = $this->request()->query->digits('page');
 
-        $list = $this->products()->list($search, $page);
+        // the page size is remembered for the signed-in person, the category filter lives in the address
+        $perPage = (int) $this->request()->query->digits('per_page');
+
+        if (in_array($perPage, ProductService::PER_PAGE_CHOICES, true)) {
+            $_SESSION['admin_products_per_page'] = $perPage;
+        }
+
+        $perPage = (int) ($_SESSION['admin_products_per_page'] ?? ProductService::PER_PAGE);
+        $category = $this->request()->query->string('category');
+        $categoryIds = null;
+
+        if ($category === 'none') {
+            $categoryIds = [];
+        } elseif (ctype_digit($category) && (int) $category > 0) {
+            $categoryIds = array_keys($this->make(CategoryService::class)->descendantIds((int) $category));
+        } else {
+            $category = '';
+        }
+
+        $list = $this->products()->list($search, (int) $page, $perPage, $categoryIds);
         $thumbs = [];
 
         foreach ($this->images()->mainImages(array_map(fn ($row) => (int) $row['id'], $list['rows'])) as $productId => $name) {
@@ -36,7 +59,10 @@ class ProductController extends BaseController
             'page' => $list['page'],
             'pages' => $list['pages'],
             'search' => $search,
-            'bulk_categories' => $this->make(\App\Services\CategoryService::class)->parentOptions(),
+            'category' => $category,
+            'per_page' => $list['per_page'],
+            'per_page_choices' => ProductService::PER_PAGE_CHOICES,
+            'bulk_categories' => $this->make(CategoryService::class)->parentOptions(),
             'bulk_brands' => $this->brands()->options(),
         ]);
     }
@@ -70,7 +96,10 @@ class ProductController extends BaseController
         $definitions = $this->attributeService()->definitions();
         $stored = $this->attributeService()->valuesOf((int) $product->id, $definitions);
 
-        $this->form($product, $this->products()->valuesOf($product), [], ['active' => array_fill_keys(array_keys($stored), true), 'values' => $stored], $this->products()->optionsOf($product));
+        $values = $this->products()->valuesOf($product);
+        $values['translations'] = $this->make(TranslationForm::class)->stored(TranslationSchema::PRODUCT, (int) $product->id);
+
+        $this->form($product, $values, [], ['active' => array_fill_keys(array_keys($stored), true), 'values' => $stored], $this->products()->optionsOf($product));
     }
 
     public function update($id)
@@ -203,6 +232,7 @@ class ProductController extends BaseController
             'errors' => $errors,
             'photos' => $photos,
             'photos_lost' => $photosLost,
+            'translation_languages' => $this->make(TranslationForm::class)->languages(),
             'brand_options' => $this->brandOptions(),
             'origin_options' => $this->originOptions(),
             'tax_class_options' => $this->make(\App\Services\TaxClassService::class)->options($this->make('translator')->trans('tax_class_product_default')),

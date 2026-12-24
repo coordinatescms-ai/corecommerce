@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Admin\Controllers;
 
 use App\Models\Brand;
 use App\Services\BrandService;
+use App\Translation\TranslationForm;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Controllers\BaseController;
 use CoreCommerce\Core\Http\Flash;
 use CoreCommerce\Core\Security\Auth;
@@ -21,7 +25,7 @@ class BrandController extends BaseController
 
         if ($result['error'] !== null) {
             http_response_code(422);
-            $this->page(['target' => 'new', 'message' => $result['error'], 'values' => $result['values']]);
+            $this->page(['target' => 'new', 'message' => $result['error'], 'values' => $result['values'], 'translation_errors' => $result['translation_errors']]);
 
             return;
         }
@@ -37,7 +41,7 @@ class BrandController extends BaseController
 
         if ($result['error'] !== null) {
             http_response_code(422);
-            $this->page(['target' => (string) (int) $brand->id, 'message' => $result['error'], 'values' => $result['values']]);
+            $this->page(['target' => (string) (int) $brand->id, 'message' => $result['error'], 'values' => $result['values'], 'translation_errors' => $result['translation_errors']]);
 
             return;
         }
@@ -54,12 +58,17 @@ class BrandController extends BaseController
         $this->redirect('/admin/brands');
     }
 
-    /** @param array{target: string, message: string, values: array}|null $failure the form that failed (shown with its input) */
+    /** @param array{target: string, message: string, values: array, translation_errors: array}|null $failure the form that failed (shown with its input) */
     private function page(?array $failure = null): void
     {
+        $rows = $this->brands()->all();
+        $translations = $this->make(TranslationForm::class);
+
         $this->view('admin/brands/index', [
             'user' => Auth::user(),
-            'rows' => $this->brands()->all(),
+            'rows' => $rows,
+            'translation_languages' => $translations->languages(),
+            'translations' => $translations->storedMany(TranslationSchema::BRAND, array_map(static fn (array $row): int => (int) $row['brand']->id, $rows)),
             'failure' => $failure,
             'rules' => ['name_min' => BrandService::NAME_MIN, 'name_max' => BrandService::NAME_MAX],
         ]);

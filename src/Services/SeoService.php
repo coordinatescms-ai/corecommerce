@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Brand;
@@ -8,6 +10,8 @@ use App\Models\Product;
 use App\Seo\SeoTemplate;
 use App\Support\CurrencyContext;
 use App\Support\StoreInfo;
+use App\Translation\CatalogTranslator;
+use App\Translation\TranslationSchema;
 use CoreCommerce\Core\I18n\Translator;
 
 /**
@@ -25,7 +29,8 @@ class SeoService
         private SeoSettingsService $templates,
         private StoreInfo $store,
         private CurrencyContext $currency,
-        private Translator $translator
+        private Translator $translator,
+        private CatalogTranslator $catalog
     ) {
     }
 
@@ -47,7 +52,7 @@ class SeoService
      */
     public function forCategory(Category $category, int $page = 1): array
     {
-        $parent = $category->parent_id ? Category::find((int) $category->parent_id) : null;
+        $parent = $category->parent_id ? $this->catalog->model(TranslationSchema::CATEGORY, Category::find((int) $category->parent_id)) : null;
 
         return $this->build('category', [
             'name' => (string) $category->name,
@@ -62,8 +67,8 @@ class SeoService
     /** @return array{title: string, description: string} */
     public function forProduct(Product $product): array
     {
-        $category = $product->category_id ? Category::find((int) $product->category_id) : null;
-        $brand = $product->brand_id ? Brand::find((int) $product->brand_id) : null;
+        $category = $product->category_id ? $this->catalog->model(TranslationSchema::CATEGORY, Category::find((int) $product->category_id)) : null;
+        $brand = $product->brand_id ? $this->catalog->model(TranslationSchema::BRAND, Brand::find((int) $product->brand_id)) : null;
 
         return $this->build('product', [
             'name' => (string) $product->name,
