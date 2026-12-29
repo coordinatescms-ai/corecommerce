@@ -1385,7 +1385,7 @@ INSERT INTO `settings` (`setting_key`, `setting_value`, `updated_at`) VALUES ('s
 INSERT INTO `settings` (`setting_key`, `setting_value`, `updated_at`) VALUES ('seo.home.title','CoreCommerce Demo: welcome to our store','2026-12-01 09:30:11');
 INSERT INTO `settings` (`setting_key`, `setting_value`, `updated_at`) VALUES ('tax.enabled','0','2026-12-01 09:30:11');
 INSERT INTO `settings` (`setting_key`, `setting_value`, `updated_at`) VALUES ('tax.prices_include','0','2026-12-01 09:30:11');
-INSERT INTO `settings` (`setting_key`, `setting_value`, `updated_at`) VALUES ('theme.active','default','2026-12-01 09:30:11');
+INSERT INTO `settings` (`setting_key`, `setting_value`, `updated_at`) VALUES ('theme.active','minimal','2026-12-01 09:30:11');
 INSERT INTO `stock_items` (`variant_id`, `on_hand`, `reserved`, `updated_at`) VALUES (1,6,0,'2026-12-01 09:30:10');
 INSERT INTO `stock_items` (`variant_id`, `on_hand`, `reserved`, `updated_at`) VALUES (2,10,0,'2026-12-01 09:30:10');
 INSERT INTO `stock_items` (`variant_id`, `on_hand`, `reserved`, `updated_at`) VALUES (3,4,0,'2026-12-01 09:30:10');
