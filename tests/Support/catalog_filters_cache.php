@@ -20,6 +20,7 @@ CREATE TABLE brands (id INTEGER PRIMARY KEY, name TEXT);
 CREATE TABLE attributes (id INTEGER PRIMARY KEY, name TEXT, type TEXT, unit TEXT, number_scale INT, sort_order INT, is_filterable INT);
 CREATE TABLE attribute_values (id INTEGER PRIMARY KEY, attribute_id INT, label TEXT, swatch TEXT, sort_order INT);
 CREATE TABLE product_facets (product_id INT, attribute_id INT, value_id INT DEFAULT 0, value_number REAL);
+CREATE TABLE product_categories (product_id INT, category_id INT);
 INSERT INTO brands VALUES (1,'Acme'),(2,'Zed');
 INSERT INTO attributes VALUES (1,'Color','select',NULL,0,1,1),(2,'Weight','number','kg',2,2,1),(3,'Waterproof','boolean',NULL,0,3,1);
 INSERT INTO attribute_values VALUES (1,1,'Red','#f00',1),(2,1,'Blue',NULL,2);

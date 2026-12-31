@@ -4,7 +4,7 @@
 - [Configuration](configuration.md): every `.env` setting
 - [Architecture](architecture.md): framework and application, one request step by step, layers, extension points
 - [Updates](updates.md): how signed updates work and how to publish one
-- [Product import from CSV](product-import.md): columns, photos, updating prices and stock
+- [Product import and export (CSV)](product-import.md): columns, photos, attributes, options, updating prices and stock
 - [Profit report](profit.md): purchase cost, what is counted, expenses, currency
 
 ### Development

@@ -39,6 +39,7 @@ final class DeliveryServiceProvider
             $registry->register(ShipmentService::JOB, fn () => new CreateWaybillJob($c->make(CarrierRegistry::class)));
             $registry->register(\App\PriceBulk\PriceBulkService::JOB_APPLY, fn () => new \App\PriceBulk\PriceBulkJob($c->make(\App\PriceBulk\PriceBulkService::class), $c->make(DatabaseQueue::class), false));
             $registry->register(\App\PriceBulk\PriceBulkService::JOB_ROLLBACK, fn () => new \App\PriceBulk\PriceBulkJob($c->make(\App\PriceBulk\PriceBulkService::class), $c->make(DatabaseQueue::class), true));
+            $registry->register(\App\Import\ImportPhotoQueue::TYPE, fn () => new \App\Import\ImportPhotoJob($c->make(\App\Import\ProductImportService::class), $c->make(\App\Import\ImportPhotoQueue::class)));
 
             return $registry;
         });

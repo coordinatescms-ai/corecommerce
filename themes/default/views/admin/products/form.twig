@@ -63,6 +63,24 @@
                             <p class="-mt-3 mb-5 text-xs"><a href="/admin/brands" class="text-blue-600 hover:underline">{{ translator.trans('brands_manage') }}</a></p>
                         </div>
                     </div>
+                    <div class="mb-5">
+                        <input type="hidden" name="extra_category_ids[]" value="">
+                        <details class="rounded-md border {{ e.extra_category_ids is defined ? 'border-red-500' : 'border-slate-300' }}"{% if values.extra_category_ids|default([])|filter(v => v) is not empty or e.extra_category_ids is defined %} open{% endif %}>
+                            <summary class="cursor-pointer select-none px-3 py-2 text-sm font-medium text-slate-700">{{ translator.trans('product_extra_categories') }}</summary>
+                            <div class="max-h-56 space-y-1 overflow-y-auto border-t border-slate-200 p-3">
+                                {% for option in category_options %}
+                                    {% if option.value is not same as('') %}
+                                    <label class="flex items-center gap-2 text-sm text-slate-700">
+                                        <input type="checkbox" name="extra_category_ids[]" value="{{ option.value }}" class="rounded border-slate-300"{% if (option.value ~ '') in values.extra_category_ids|default([]) %} checked{% endif %}>
+                                        <span>{{ option.label }}</span>
+                                    </label>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% if e.extra_category_ids is defined %}<p class="mt-1 text-sm text-red-600" role="alert">{{ translator.trans(e.extra_category_ids) }}</p>{% endif %}
+                        <p class="mt-1 text-xs text-slate-500">{{ translator.trans('product_extra_categories_hint') }}</p>
+                    </div>
                     {{ f.select('tax_class_id', 'tax_class_id', translator.trans('tax_class_product'), values.tax_class_id, tax_class_options, e.tax_class_id is defined ? translator.trans(e.tax_class_id) : '', translator.trans('tax_class_product_hint')) }}
 
                     <div class="mb-5">

@@ -138,6 +138,10 @@ Put `*.sql` files in the migrations folder. File names sort in order, for exampl
 
 Use `TransactionManager` for multi-step writes (see [ORM and transactions](orm.md)). If the plugin's table has an ORM whitelist, register it in `boot()`.
 
+## Product categories
+
+A product has one main category (`products.category_id`) and any number of additional ones (table `product_categories`). The catalog, filters, search, counters and sitemap use all of them. Feeds, SEO masks, analytics and breadcrumbs use only the main one, and a plugin that maps or limits by category normally should too. To select every product of a category, use `App\Catalog\ProductCategories::condition()` or `::links()`.
+
 ## Payment plugins
 
 `"type": "payment"`. The class implements `App\Payment\Contracts\PaymentPluginInterface`:

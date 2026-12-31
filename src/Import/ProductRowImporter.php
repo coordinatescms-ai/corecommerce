@@ -24,9 +24,11 @@ use CoreCommerce\Core\TransactionManager;
  * input as the product form and goes through ProductService::save(), so an imported product is exactly as valid as a typed one.
  * The quantity is written through the warehouse (InventoryInterface), never to the column directly.
  *
+ * Static attributes have their own columns too, attr_<code> (see ImportAttributes).
+ *
  * An empty cell never changes anything. A new product (a SKU the shop does not have) needs name, price and brand.
- * A SKU that is one of the SKUs of a product with options only gets its quantity and cost: its price is made of the base price and
- * the adjustments of the options, which are edited in the product form.
+ * Products with options: the rows with the same value in "group" are the SKUs of one product (see processGroup and ImportVariants).
+ * A SKU of such a product in a row without "group" only gets its quantity and cost.
  *
  * The texts in the other languages of the shop have their own columns: the field and the language code (name_en,
  * description_de, meta_title_pt_br ...). Like every cell, an empty one keeps the text that is already stored.
@@ -34,7 +36,7 @@ use CoreCommerce\Core\TransactionManager;
 final class ProductRowImporter
 {
     /** The columns of the file in the main language, in the order of the template; see columns() for the whole list. */
-    public const COLUMNS = ['sku', 'name', 'price', 'old_price', 'stock', 'cost', 'category', 'brand', 'description', 'slug', 'weight', 'length', 'width', 'height', 'images', 'meta_title', 'meta_description'];
+    public const COLUMNS = ['sku', 'group', 'name', 'price', 'old_price', 'stock', 'cost', 'category', 'extra_categories', 'brand', 'description', 'slug', 'weight', 'length', 'width', 'height', 'images', 'meta_title', 'meta_description'];
 
     /** A SKU that is new needs these. */
     public const REQUIRED_FOR_NEW = ['name', 'price', 'brand'];
@@ -44,7 +46,7 @@ final class ProductRowImporter
 
     /** The field of the product form -> the column of the file it comes from. */
     private const FIELD_COLUMN = [
-        'category_id' => 'category', 'brand_id' => 'brand',
+        'category_id' => 'category', 'extra_category_ids' => 'extra_categories', 'brand_id' => 'brand',
         'weight_kg' => 'weight', 'length_cm' => 'length', 'width_cm' => 'width', 'height_cm' => 'height',
     ];
 
@@ -61,6 +63,8 @@ final class ProductRowImporter
         private InventoryInterface $inventory,
         private CategoryResolver $categories,
         private ImportImages $images,
+        private ImportAttributes $attributes,
+        private ImportVariants $options,
         private ?TranslationForm $translations = null
     ) {
     }
@@ -68,7 +72,7 @@ final class ProductRowImporter
     /** @return list<string> every column the file may hold: the main ones, then those of the other languages */
     public function columns(): array
     {
-        return [...self::COLUMNS, ...array_keys($this->translationColumns())];
+        return [...self::COLUMNS, ...array_keys($this->translationColumns()), ...$this->attributes->columns(), ...array_keys($this->attributes->optionColumns())];
     }
 
     /** @return array<string, array{0: string, 1: string}> column => [language, field] */
@@ -92,12 +96,12 @@ final class ProductRowImporter
      * @param bool $dry true = check only, nothing is written (the preview)
      * @return array{
      *   status: string, sku: string, errors: list<array{column: string, code: string, params: array<string,scalar>}>,
-     *   warnings: list<array{column: string, code: string, params: array<string,scalar>}>, new_brand: ?string, images: bool
+     *   warnings: list<array{column: string, code: string, params: array<string,scalar>}>, new_brand: ?string, new_values: list<string>, images: bool
      * } status: created | updated | skipped | failed
      */
     public function process(array $row, bool $dry, int $importId = 0, int $line = 0): array
     {
-        $out = ['status' => 'failed', 'sku' => '', 'errors' => [], 'warnings' => [], 'new_brand' => null, 'images' => false];
+        $out = ['status' => 'failed', 'sku' => '', 'errors' => [], 'warnings' => [], 'new_brand' => null, 'new_values' => [], 'images' => false];
         $sku = trim(preg_replace('/\s+/u', ' ', trim($row['sku'] ?? '')) ?? '');
         $out['sku'] = mb_substr($sku, 0, ProductService::SKU_MAX);
 
@@ -116,7 +120,142 @@ final class ProductRowImporter
         return $out;
     }
 
-    private function handle(array $row, string $sku, bool $dry, array $out, int $importId, int $line): array
+    /**
+     * The rows with one value in "group": the SKUs of one product with options. The product texts, photos, attributes ...
+     * come from the first row that has them; price, old_price, stock, cost and the opt_ columns belong to each SKU.
+     * The group is saved as a whole or not at all.
+     *
+     * @param list<array<string,string>> $rows
+     * @param list<int> $lines
+     * @return list<array<string,mixed>> one result per row, in the shape of process()
+     */
+    public function processGroup(array $rows, bool $dry, int $importId = 0, array $lines = []): array
+    {
+        $empty = ['status' => 'failed', 'sku' => '', 'errors' => [], 'warnings' => [], 'new_brand' => null, 'new_values' => [], 'images' => false];
+        $results = [];
+        $members = [];
+        $seen = [];
+        $productRow = [];
+        $columns = $this->attributes->optionColumns();
+        $perSku = ['sku', 'group', 'price', 'old_price', 'stock', 'cost'];
+
+        foreach (array_values($rows) as $i => $row) {
+            $sku = trim(preg_replace('/\s+/u', ' ', trim($row['sku'] ?? '')) ?? '');
+            $results[$i] = ['sku' => mb_substr($sku, 0, ProductService::SKU_MAX)] + $empty;
+            $members[$i] = ['row' => $row, 'sku' => $sku];
+            $key = mb_strtolower($sku, 'UTF-8');
+
+            if ($sku === '') {
+                $this->error($results[$i], 'sku', 'import_error_sku_required');
+            } elseif (!preg_match(self::SKU_PATTERN, $sku)) {
+                $this->error($results[$i], 'sku', 'error_product_sku_invalid', ['max' => ProductService::SKU_MAX]);
+            } elseif (isset($seen[$key])) {
+                $this->error($results[$i], 'sku', 'error_product_sku_taken');
+            }
+
+            $seen[$key] = true;
+
+            foreach ($row as $column => $text) {
+                $column = (string) $column;
+                $text = trim((string) $text);
+
+                if ($text === '' || in_array($column, $perSku, true)) {
+                    continue;
+                }
+
+                if (str_starts_with($column, ImportVariants::PREFIX)) {
+                    if (!isset($columns[$column])) {
+                        $this->error($results[$i], $column, 'import_error_option_unknown');
+                    }
+
+                    continue;
+                }
+
+                if (!isset($productRow[$column])) {
+                    $productRow[$column] = $text;
+                } elseif ($productRow[$column] !== $text) {
+                    $this->warn($results[$i], $column, 'import_warn_group_differs');
+                }
+            }
+        }
+
+        $productIds = [];
+
+        foreach ($members as $member) {
+            $variant = $member['sku'] !== '' ? $this->findVariant($member['sku']) : null;
+
+            if ($variant !== null) {
+                $productIds[$variant['product_id']] = true;
+            }
+        }
+
+        if (count($productIds) > 1) {
+            $this->error($results[0], 'group', 'import_error_group_products');
+        }
+
+        if (array_filter(array_column($results, 'errors')) === []) {
+            $first = $results[0];
+            $plan = ['rows' => $members, 'columns' => $columns, 'product_id' => array_key_first($productIds), 'results' => &$results];
+
+            try {
+                // new option values are needed for the check too: it is all rolled back unless the group is really written
+                TransactionManager::transaction(function () use ($productRow, $members, $dry, $first, $importId, $lines, $plan, &$results): void {
+                    $done = $this->handle($productRow, $members[0]['sku'], $dry, $first, $importId, (int) ($lines[0] ?? 0), $plan);
+                    $results[0]['errors'] = array_merge($results[0]['errors'], $done['errors']);
+                    $results[0]['warnings'] = array_merge($results[0]['warnings'], $done['warnings']);
+
+                    foreach (['status', 'new_brand', 'images'] as $key) {
+                        $results[0][$key] = $done[$key];
+                    }
+
+                    $results[0]['new_values'] = array_values(array_unique(array_merge($results[0]['new_values'], $done['new_values'])));
+
+                    if ($dry || array_filter(array_column($results, 'errors')) !== []) {
+                        throw new ImportRollback();
+                    }
+                });
+            } catch (ImportRollback) {
+                $this->forget();
+            } catch (\Throwable $e) {
+                $this->forget();
+                error_log('Product import, SKU ' . $members[0]['sku'] . ': ' . $e->getMessage());
+
+                if ($e instanceof StockException) {
+                    $this->error($results[0], 'stock', $e->getMessage(), $e->params());
+                } else {
+                    $this->error($results[0], '', 'import_error_row_failed');
+                }
+            }
+        }
+
+        $failed = array_filter(array_column($results, 'errors')) !== [];
+        $status = $failed ? 'failed' : $results[0]['status'];
+
+        foreach ($results as $i => $result) {
+            $results[$i]['status'] = $status;
+
+            if ($failed) {
+                $results[$i]['new_values'] = [];
+                $results[$i]['new_brand'] = null;
+                $results[$i]['images'] = false;
+
+                if ($result['errors'] === []) {
+                    $this->error($results[$i], 'group', 'import_error_group_failed');
+                }
+            }
+        }
+
+        return $results;
+    }
+
+    private function forget(): void
+    {
+        $this->brandIds = [];
+        $this->attributes->reset();
+    }
+
+    /** @param ?array<string,mixed> $plan the SKUs of a group (see processGroup); null = one row, one product */
+    private function handle(array $row, string $sku, bool $dry, array $out, int $importId, int $line, ?array $plan = null): array
     {
         $cell = static fn (string $column): string => trim((string) ($row[$column] ?? ''));
 
@@ -130,8 +269,20 @@ final class ProductRowImporter
 
         $variant = $this->findVariant($sku);
 
-        if ($variant !== null && $variant['options_hash'] !== sha1('')) {
-            return $this->optionVariant($variant, $row, $dry, $out);
+        if ($plan !== null) {
+            // any SKU of the group that the shop knows names the product
+            $variant = $plan['product_id'] !== null ? ['id' => 0, 'product_id' => (int) $plan['product_id'], 'options_hash' => sha1('')] : null;
+        }
+
+        $attributes = $this->attributes->read($row, $variant['product_id'] ?? null);
+
+        foreach ($attributes['errors'] as $problem) {
+            $this->error($out, $problem['column'], $problem['code'], $problem['params']);
+        }
+
+        // (an archived default SKU of a product with options must not turn it back into a simple product)
+        if ($plan === null && $variant !== null && ($variant['options_hash'] !== sha1('') || (int) (Product::find($variant['product_id'])?->has_options ?? 0) === 1)) {
+            return $out['errors'] !== [] ? $out : $this->optionVariant($variant, $row, $dry, $out);
         }
 
         $product = $variant !== null ? Product::find($variant['product_id']) : null;
@@ -144,7 +295,8 @@ final class ProductRowImporter
 
         if ($isNew) {
             foreach (self::REQUIRED_FOR_NEW as $column) {
-                if ($cell($column) === '') {
+                // the price of a group is in the rows of its SKUs
+                if ($cell($column) === '' && !($plan !== null && $column === 'price')) {
                     $this->error($out, $column, 'import_error_required');
                 }
             }
@@ -184,7 +336,9 @@ final class ProductRowImporter
             $input['translations'] = $posted;
         }
 
-        $this->oldPrice($input, $cell('old_price'), $cell('price'), $isNew, $out);
+        if ($plan === null) {
+            $this->oldPrice($input, $cell('old_price'), $cell('price'), $isNew, $out);
+        }
 
         if ($cell('category') !== '') {
             $found = $this->categories->resolve($cell('category'));
@@ -194,6 +348,10 @@ final class ProductRowImporter
             } else {
                 $input['category_id'] = (string) $found['id'];
             }
+        }
+
+        if ($cell('extra_categories') !== '') {
+            $this->extraCategories($input, $cell('extra_categories'), $out);
         }
 
         $brandPending = false;
@@ -226,8 +384,66 @@ final class ProductRowImporter
             }
         }
 
+        $keys = [];
+        $newOptions = [];
+
+        if ($plan !== null && $out['errors'] === []) {
+            $built = $this->options->apply($input, $product, $plan['rows'], $plan['columns']);
+            $keys = $built['keys'];
+            $newOptions = $built['new'];
+            $optionIds = isset($input['opt']) ? array_keys($input['opt']) : [];
+
+            foreach (array_intersect(array_keys($attributes['input'] ?? []), $optionIds) as $id) {
+                [$column] = $this->attributes->column((int) $id);
+
+                if (trim($row[$column] ?? '') !== '') {
+                    $this->error($out, $column, 'import_error_attribute_is_option');
+                }
+
+                unset($attributes['input'][$id]);
+            }
+
+            foreach (['errors', 'warnings'] as $level) {
+                foreach ($built[$level] as $problem) {
+                    $entry = ['column' => $problem['column'], 'code' => $problem['code'], 'params' => $problem['params']];
+
+                    if ($problem['row'] === 0) {
+                        $out[$level][] = $entry;
+                    } else {
+                        $plan['results'][$problem['row']][$level][] = $entry;
+                    }
+                }
+            }
+
+            if ($built['errors'] !== []) {
+                return $out;
+            }
+        }
+
+        $keepAttributes = !$isNew;
+
+        if ($attributes['input'] !== null) {
+            $input['attr'] = $attributes['input'];
+            $keepAttributes = false;
+        }
+
         $validateOnly = $dry || $out['errors'] !== [];
-        $result = $this->products->save($input, $product, ['keep_attributes' => !$isNew, 'validate_only' => $validateOnly, 'brand_pending' => $brandPending]);
+        $options = ['keep_attributes' => $keepAttributes, 'validate_only' => $validateOnly, 'brand_pending' => $brandPending];
+        $result = null;
+
+        if (!$validateOnly && $attributes['new'] !== []) {
+            // like a brand: a value is created only for a row that has no mistake, so the row is checked first
+            $check = $this->products->save($input, $product, ['validate_only' => true] + $options);
+
+            if ($check['errors'] === []) {
+                $input['attr'] = $this->attributes->create($input['attr'], $attributes['new']);
+            } else {
+                $result = $check;
+                $validateOnly = true;
+            }
+        }
+
+        $result ??= $this->products->save($input, $product, $options);
 
         foreach ($result['errors'] as $field => $code) {
             if ($field === 'translations') {
@@ -240,8 +456,21 @@ final class ProductRowImporter
                 continue;
             }
 
+            if ($field === 'variants' && $plan !== null) {
+                $this->groupErrors($out, $plan, $keys, (array) ($result['options']['row_errors'] ?? []), (string) $code);
+
+                continue;
+            }
+
             if ($field === 'variants') {
                 $this->variantErrors($out, (array) ($result['options']['row_errors'] ?? []), $code);
+
+                continue;
+            }
+
+            if (preg_match('/^attr_(\d+)$/', (string) $field, $m)) {
+                [$column, $params] = $this->attributes->column((int) $m[1]);
+                $this->error($out, $column, $code, $params);
 
                 continue;
             }
@@ -249,7 +478,7 @@ final class ProductRowImporter
             $this->error($out, self::FIELD_COLUMN[$field] ?? $field, $code, self::params($code));
         }
 
-        if ($out['errors'] !== []) {
+        if ($out['errors'] !== [] || ($plan !== null && array_filter(array_column($plan['results'], 'errors'), static fn (array $e): bool => $e !== []) !== [])) {
             $out['status'] = 'failed';
 
             return $out;
@@ -262,7 +491,14 @@ final class ProductRowImporter
         }
 
         if ($cell('images') !== '') {
-            $photos = $this->images->check(ImportImages::split($cell('images')));
+            $sources = ImportImages::split($cell('images'));
+            $existing = $saved instanceof Product ? $saved : $product;
+
+            if ($existing !== null) {
+                $sources = $this->images->withoutOwn((int) $existing->id, $sources);
+            }
+
+            $photos = $this->images->check($sources);
 
             foreach ($photos['warnings'] as $warning) {
                 $out['warnings'][] = $warning;
@@ -278,6 +514,8 @@ final class ProductRowImporter
             }
         }
 
+        $out['new_values'] = array_map(static fn (array $value): string => $value['name'] . ': ' . $value['label'], $attributes['new']);
+        $out['new_values'] = [...$out['new_values'], ...$newOptions];
         $out['status'] = $isNew ? 'created' : 'updated';
 
         return $out;
@@ -393,6 +631,35 @@ final class ProductRowImporter
     }
 
     /**
+     * "Parent > Child|Sale|12" replaces the additional categories of the product; "0" removes them all. Each part is
+     * found like the "category" cell.
+     *
+     * @param array<string,mixed> $input
+     */
+    private function extraCategories(array &$input, string $cell, array &$out): void
+    {
+        $ids = [];
+
+        foreach (preg_match('/^0$/', $cell) ? [] : preg_split('/[|\n]+/', $cell) as $part) {
+            if (trim($part) === '') {
+                continue;
+            }
+
+            $found = $this->categories->resolve($part);
+
+            if ($found['error'] !== null) {
+                $this->error($out, 'extra_categories', $found['error']);
+
+                return;
+            }
+
+            $ids[$found['id']] = (string) $found['id'];
+        }
+
+        $input['extra_category_ids'] = array_values($ids);
+    }
+
+    /**
      * "0" or an empty cell with a new price: the crossed-out price goes away when the new price reaches it (the sale is over).
      *
      * @param array<string,mixed> $input
@@ -419,7 +686,7 @@ final class ProductRowImporter
     }
 
     /** "12.0" / "12,00" / "1 200" -> "12" / "12" / "1200"; anything else is left for the validation to refuse. */
-    private static function stock(string $value): string
+    public static function stock(string $value): string
     {
         $value = preg_replace('/[\s\x{00A0}\x{202F}]+/u', '', $value) ?? $value;
 
@@ -470,6 +737,34 @@ final class ProductRowImporter
         }
 
         return null;
+    }
+
+    /**
+     * The errors of the SKU table of the product form, each under the row of its SKU.
+     *
+     * @param array<string,mixed> $plan
+     * @param array<string,int> $keys
+     * @param array<string,array<string,string>> $rowErrors
+     */
+    private function groupErrors(array &$out, array $plan, array $keys, array $rowErrors, string $fallback): void
+    {
+        if ($rowErrors === []) {
+            $this->error($out, 'group', $fallback);
+
+            return;
+        }
+
+        foreach ($rowErrors as $key => $fields) {
+            foreach ($fields as $field => $code) {
+                $i = $keys[$key] ?? 0;
+
+                if ($i === 0) {
+                    $this->error($out, $field, $code, self::params($code));
+                } else {
+                    $this->error($plan['results'][$i], $field, $code, self::params($code));
+                }
+            }
+        }
     }
 
     /**

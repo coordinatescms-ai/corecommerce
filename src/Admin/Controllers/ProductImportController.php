@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Admin\Controllers;
 
 use App\Import\CsvText;
+use App\Import\ProductExporter;
 use App\Import\ProductImportService;
 use App\Import\ProductRowImporter;
+use App\Services\CategoryService;
+use App\Services\ProductService;
 use CoreCommerce\Controllers\BaseController;
+use CoreCommerce\Core\Http\Flash;
 use CoreCommerce\Core\Security\Auth;
 
 /**
@@ -56,6 +60,7 @@ class ProductImportController extends BaseController
         $this->json([
             'ok' => true,
             'open' => $open !== null ? $this->present($open) : null,
+            'background' => array_map(fn (array $import): array => $this->present($import), $this->service()->background()),
             'history' => array_map(fn (array $import): array => $this->present($import), $this->service()->history(5)),
         ]);
     }
@@ -115,7 +120,9 @@ class ProductImportController extends BaseController
 
         $list = [];
 
-        foreach ($this->service()->issues((int) $import['id'], 0, 30) as $issue) {
+        $photosOnly = $this->request()->query->string('column') === 'images';
+
+        foreach ($this->service()->issues((int) $import['id'], 0, 30, $photosOnly ? 'images' : null) as $issue) {
             $list[] = ['line' => $issue['line'], 'sku' => $issue['sku'], 'level' => $issue['level'], 'column' => $issue['column'], 'message' => $this->t($issue['code'], $issue['params'])];
         }
 
@@ -146,6 +153,76 @@ class ProductImportController extends BaseController
         } while (count($chunk) === 1000);
 
         $this->download('product-import-' . (int) $import['id'] . '-report.csv', CsvText::encode($rows, $this->delimiter()));
+    }
+
+    /**
+     * The products of the list (with its search and category filter) in the format of the import. One CSV file,
+     * or a ZIP of CSV files when the catalogue is larger than one import takes.
+     */
+    public function export()
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        @set_time_limit(0);
+
+        $search = mb_substr(trim($this->request()->query->string('q')), 0, 100);
+        $category = $this->request()->query->string('category');
+        $categoryIds = null;
+
+        if ($category === 'none') {
+            $categoryIds = [];
+        } elseif (ctype_digit($category) && (int) $category > 0) {
+            $categoryIds = array_keys($this->make(CategoryService::class)->descendantIds((int) $category));
+        }
+
+        $files = [];
+
+        try {
+            $files = $this->make(ProductExporter::class)->export(
+                $this->make(ProductService::class)->ids($search, $categoryIds),
+                $this->delimiter(),
+                (string) \CoreCommerce\Core\Application::getInstance()->getConfig('app.url')
+            );
+            $name = 'products-' . date('Y-m-d');
+
+            if (count($files) === 1) {
+                $this->send($name . '.csv', 'text/csv; charset=utf-8', $files[0]);
+            } elseif (!class_exists(\ZipArchive::class)) {
+                Flash::add('error', 'export_error_zip');
+                $this->redirect('/admin/products');
+            } else {
+                $zipPath = (string) tempnam(sys_get_temp_dir(), 'ccexp');
+                $zip = new \ZipArchive();
+                $zip->open($zipPath, \ZipArchive::OVERWRITE);
+
+                foreach ($files as $i => $file) {
+                    $zip->addFile($file, $name . '-' . ($i + 1) . '.csv');
+                }
+
+                $zip->close();
+                $files[] = $zipPath;
+                $this->send($name . '.zip', 'application/zip', $zipPath);
+            }
+        } finally {
+            foreach ($files as $file) {
+                @unlink($file);
+            }
+        }
+
+        // exit inside the try would skip the finally block above
+        exit;
+    }
+
+    private function send(string $name, string $type, string $path): void
+    {
+        header('Content-Type: ' . $type);
+        header('Content-Disposition: attachment; filename="' . $name . '"');
+        header('Content-Length: ' . filesize($path));
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: no-store');
+        readfile($path);
     }
 
     /** A file with the columns and two example rows, in the delimiter and the decimal sign the spreadsheet of this language expects. */

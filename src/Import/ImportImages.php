@@ -85,6 +85,24 @@ class ImportImages
     }
 
     /**
+     * Drops the addresses of photos that this product already has (an exported file names them by their address in the shop).
+     *
+     * @param list<string> $sources
+     * @return list<string>
+     */
+    public function withoutOwn(int $productId, array $sources): array
+    {
+        $table = Connection::getQuotedTableName('product_images');
+        $stmt = Connection::getInstance()->prepare("SELECT filename FROM {$table} WHERE product_id = ?");
+        $stmt->execute([$productId]);
+        $own = array_flip($stmt->fetchAll(\PDO::FETCH_COLUMN));
+
+        return array_values(array_filter($sources, static fn (string $source): bool => !(
+            preg_match('#/uploads/products/(?:original|medium|thumb)/([a-f0-9]{32})\.webp$#', $source, $m) && isset($own[$m[1]])
+        )));
+    }
+
+    /**
      * Which addresses of a cell will be used.
      *
      * @param list<string> $sources
@@ -179,8 +197,10 @@ class ImportImages
                 break;
             }
 
-            $outcome = $this->handle($job);
             $attempts = (int) $job['attempts'] + 1;
+            // counted before the work: a photo that kills the process (time, memory) must not be tried for ever
+            $pdo->prepare("UPDATE {$table} SET attempts = ? WHERE id = ?")->execute([$attempts, $job['id']]);
+            $outcome = $attempts > self::MAX_ATTEMPTS ? ['status' => 'failed', 'error' => 'error_image_upload', 'image_id' => null] : $this->handle($job);
 
             if ($outcome['status'] === 'retry') {
                 $outcome = $attempts >= self::MAX_ATTEMPTS ? ['status' => 'failed', 'error' => $outcome['error'], 'image_id' => null] : $outcome;

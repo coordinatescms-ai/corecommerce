@@ -24,9 +24,13 @@ Catalog with attributes and option variants, checkout driven by a rules engine, 
 
 - **Theme `minimal`**, a light storefront theme with configurable colours, fonts and home page.
 
+## Released: 1.2.0
+
+- **Import and export.** Export of products to CSV in the same format as the import; import of product attributes, option variants and additional categories; photos of an import loaded in the background by cron. See `docs/product-import.md`.
+- **Additional categories.** A product can be listed in several categories.
+
 ## Next
 
-- **Import and export.** Export of products to CSV in the same format as the import; import of product attributes, option variants and extra categories; an import of photos by a queue worker for very large catalogs.
 - **Updates.** A button in the admin panel to restore the database from the backup that every update makes (today the files are rolled back automatically and the backup is kept for a manual restore). Automated tests for the update installer.
 - **Queue.** A Redis driver for the job queue (the cache already supports Redis).
 - **Delivery.** Converting carrier rates into the shop currency; printing waybills for the customer.

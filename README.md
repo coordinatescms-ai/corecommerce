@@ -20,6 +20,7 @@ Documentation: [docs/](docs/README.md)
 - Not tied to any country: multi-currency, tax classes, configurable delivery and payment methods
 - Plugin and module systems (a module knows the core, the core does not know the module) and themes
 - Rules engine for the checkout process
+- Product import and export in CSV: photos, attributes, option variants, additional categories and translations; large catalogues load photos in the background
 - Profit report: purchase cost (weighted average), gross and net profit, expenses, returns, CSV export
 - Security: authentication, CSRF protection, admin guard, strict Content-Security-Policy
 - Mail: SMTP, a log file for development, and the Brevo and SendGrid HTTP APIs (Mailer module); optional Redis cache

@@ -281,7 +281,8 @@ class CategoryService
             return 'error_category_has_children';
         }
 
-        if (($this->productCounts()[$id] ?? 0) > 0) {
+        // Only the main category holds a category back: an additional link simply goes away with it.
+        if ($this->mainProductCount($id) > 0) {
             return 'error_category_has_products';
         }
 
@@ -301,23 +302,21 @@ class CategoryService
         return null;
     }
 
+    private function mainProductCount(int $categoryId): int
+    {
+        $products = Connection::getQuotedTableName('products');
+        $stmt = Connection::getInstance()->prepare("SELECT COUNT(*) FROM {$products} WHERE category_id = ?");
+        $stmt->execute([$categoryId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /**
-     * @return array<int,int> category id => number of products
+     * @return array<int,int> category id => number of products, additional categories included
      */
     public function productCounts(): array
     {
-        $products = Connection::getQuotedTableName('products');
-        $rows = Connection::getInstance()
-            ->query("SELECT category_id, COUNT(*) FROM {$products} WHERE category_id IS NOT NULL GROUP BY category_id")
-            ->fetchAll(\PDO::FETCH_NUM);
-
-        $counts = [];
-
-        foreach ($rows as [$categoryId, $count]) {
-            $counts[(int) $categoryId] = (int) $count;
-        }
-
-        return $counts;
+        return \App\Catalog\ProductCategories::counts();
     }
 
     /**

@@ -99,6 +99,12 @@ final class CsvText
         return "\xEF\xBB\xBF" . $text;
     }
 
+    /** Takes off the quote that encode() (or a person) put in front of a cell that a spreadsheet would run as a formula. */
+    public static function decodeCell(string $cell): string
+    {
+        return strlen($cell) > 1 && $cell[0] === "'" && strpbrk($cell[1], "=+-@\t\r") !== false ? substr($cell, 1) : $cell;
+    }
+
     /** "Old Price", "old-price", " SKU " -> "old_price", "old_price", "sku" */
     public static function columnName(string $name): string
     {

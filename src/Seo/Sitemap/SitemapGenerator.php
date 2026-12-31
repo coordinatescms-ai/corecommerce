@@ -114,10 +114,11 @@ final class SitemapGenerator
         };
     }
 
-    /** The home page and the published content pages. */
+    /** The home page, the catalog page and the published content pages. */
     private function pages(string $siteUrl): \Generator
     {
         yield ['loc' => $siteUrl . '/', 'lastmod' => null];
+        yield ['loc' => $siteUrl . '/categories', 'lastmod' => null];
 
         $table = ContentPage::getTable();
         $stmt = Connection::getInstance()->query("SELECT slug, updated_at FROM {$table} WHERE is_published = 1 ORDER BY sort_order, id");
@@ -132,9 +133,8 @@ final class SitemapGenerator
     {
         $pdo = Connection::getInstance();
         $categories = Category::getTable();
-        $products = Product::getTable();
         $rows = $pdo->query("SELECT id, slug, parent_id, updated_at FROM {$categories} ORDER BY id")->fetchAll(\PDO::FETCH_ASSOC);
-        $counts = $pdo->query("SELECT category_id, COUNT(*) AS n FROM {$products} WHERE category_id IS NOT NULL GROUP BY category_id")->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $counts = \App\Catalog\ProductCategories::counts();
 
         $byId = [];
 

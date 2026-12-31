@@ -15,7 +15,8 @@ use CoreCommerce\Core\TransactionManager;
  * and the counters. A step handles rows for about STEP_SECONDS seconds, in groups of CHUNK rows: a group and its counters are saved
  * in ONE transaction, so a step that dies halfway leaves the position and the rows in agreement and the next step simply goes on.
  * The page repeats the steps until the file is finished; closing the page only pauses the import (the page offers to continue).
- * No cron is needed.
+ * No cron is needed. The photos, the second stage, are handed over to cron when it works (ImportPhotoQueue), so the page
+ * may be closed; without cron the page loads them itself.
  */
 final class ProductImportService
 {
@@ -32,10 +33,13 @@ final class ProductImportService
     private const OPEN = ['ready', 'running'];
     private const BRANDS_KEPT = 500;
     private const DUPLICATES_KEPT = 10;
+    private const VALUES_KEPT = 500;
+    /** The SKUs of one product (ProductOptionService::MAX_COMBINATIONS). */
+    private const GROUP_MAX = 200;
 
     private string $dir;
 
-    public function __construct(private ProductRowImporter $rows, private ImportImages $images, string $dir = '')
+    public function __construct(private ProductRowImporter $rows, private ImportImages $images, string $dir = '', private ?ImportPhotoQueue $photos = null)
     {
         $this->dir = rtrim($dir !== '' ? $dir : STORAGE_PATH . DIRECTORY_SEPARATOR . 'imports', '/\\');
     }
@@ -110,6 +114,7 @@ final class ProductImportService
             'header_offset' => $scan['offset'],
             'header_line' => $scan['line'],
             'new_brands' => [],
+            'new_values' => [],
             'images_rows' => 0,
         ];
 
@@ -160,9 +165,29 @@ final class ProductImportService
         $seen = [];
         $duplicates = 0;
         $examples = [];
+        $groupIndex = array_search('group', $header, true);
+        $group = '';
+        $groups = [];
 
         while (($record = $reader->next()) !== null) {
             $rows++;
+
+            // the rows of a group are one product: they must follow each other, so a part of the file can hold them all
+            $next = $groupIndex === false ? '' : self::groupKey($record[1][$groupIndex] ?? '');
+
+            if ($next !== '') {
+                if ($next !== $group && isset($groups[$next])) {
+                    return $fail('import_error_group_split', ['group' => trim($record[1][$groupIndex])]);
+                }
+
+                $groups[$next] = ($groups[$next] ?? 0) + 1;
+
+                if ($groups[$next] > self::GROUP_MAX) {
+                    return $fail('import_error_group_size', ['group' => trim($record[1][$groupIndex]), 'max' => self::GROUP_MAX]);
+                }
+            }
+
+            $group = $next;
 
             if ($rows > self::MAX_ROWS) {
                 return $fail('import_error_too_many_rows', ['max' => self::MAX_ROWS]);
@@ -192,7 +217,7 @@ final class ProductImportService
         }
 
         $known = $this->rows->columns();
-        $ignored = array_values(array_filter(array_unique($header), static fn (string $n): bool => $n !== '' && !in_array($n, $known, true)));
+        $ignored = array_values(array_filter(array_unique($header), static fn (string $n): bool => $n !== '' && !in_array($n, $known, true) && !str_starts_with($n, ImportAttributes::PREFIX) && !str_starts_with($n, ImportVariants::PREFIX)));
 
         return ['error' => null, 'params' => [], 'header' => $header, 'rows' => $rows, 'offset' => $offset, 'line' => $line, 'ignored' => $ignored, 'duplicates' => $duplicates, 'duplicate_examples' => $examples];
     }
@@ -218,6 +243,7 @@ final class ProductImportService
 
         $summary = $this->summary($import);
         $summary['new_brands'] = [];
+        $summary['new_values'] = [];
         $summary['images_rows'] = 0;
         $summary['phase'] = 'rows';
 
@@ -298,12 +324,16 @@ final class ProductImportService
         $storedIssues = (int) $stored->fetchColumn();
 
         $reader = new CsvReader($file, (string) $import['delimiter'], (int) $import['byte_offset'], (int) $import['line_number']);
+        $groupIndex = array_search('group', $header, true);
+        $groupOf = static fn (array $record): string => $groupIndex === false ? '' : self::groupKey($record[1][$groupIndex] ?? '');
+        $pending = null;
         $deadline = microtime(true) + self::STEP_SECONDS;
         $finished = false;
 
         try {
             while (true) {
-                $batch = [];
+                $batch = $pending === null ? [] : [$pending];
+                $pending = null;
 
                 while (count($batch) < self::CHUNK && ($record = $reader->next()) !== null) {
                     $batch[] = $record;
@@ -316,11 +346,27 @@ final class ProductImportService
 
                 $offset = $reader->offset();
                 $line = $reader->line();
+                $full = count($batch) >= self::CHUNK;
+
+                // a group is never cut in two: take the rest of it; the first row after it waits for the next part
+                if ($full && ($group = $groupOf($batch[count($batch) - 1])) !== '') {
+                    while (($record = $reader->next()) !== null) {
+                        if ($groupOf($record) !== $group) {
+                            $pending = $record;
+                            break;
+                        }
+
+                        $batch[] = $record;
+                        $offset = $reader->offset();
+                        $line = $reader->line();
+                    }
+                }
+
                 $outcome = TransactionManager::transaction(fn (): array => $this->applyBatch($id, $batch, $header, $dry, $offset, $line, $summary, $storedIssues));
                 $summary = $outcome['summary'];
                 $storedIssues = $outcome['issues'];
 
-                if (count($batch) < self::CHUNK) {
+                if (!$full) {
                     $finished = true;
                     break;
                 }
@@ -344,6 +390,7 @@ final class ProductImportService
             $summary['phase'] = 'images';
             $pdo->prepare("UPDATE {$table} SET summary = ? WHERE id = ?")->execute([json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $id]);
             @unlink($file);
+            $this->handOver($id);
 
             return $this->status($id);
         }
@@ -372,17 +419,17 @@ final class ProductImportService
         $pdo = Connection::getInstance();
         $table = Connection::getQuotedTableName('product_imports');
         $issues = Connection::getQuotedTableName('product_import_issues');
-        $pdo->prepare("UPDATE {$table} SET status = 'running', error = NULL WHERE id = ?")->execute([$id]);
+        $pdo->prepare("UPDATE {$table} SET status = 'running', error = NULL, updated_at = NOW() WHERE id = ? AND status IN ('ready', 'running')")->execute([$id]);
 
-        $failures = $this->images->work($id, microtime(true) + self::STEP_SECONDS);
+        $deadline = microtime(true) + self::STEP_SECONDS;
+        $stored = $pdo->prepare("SELECT COUNT(*) FROM {$issues} WHERE import_id = ?");
+        $stored->execute([$id]);
+        $count = (int) $stored->fetchColumn();
+        $insert = $pdo->prepare("INSERT INTO {$issues} (import_id, line_number, sku, level, column_name, code, params) VALUES (?, ?, ?, 'warning', 'images', ?, ?)");
 
-        if ($failures !== []) {
-            $stored = $pdo->prepare("SELECT COUNT(*) FROM {$issues} WHERE import_id = ?");
-            $stored->execute([$id]);
-            $count = (int) $stored->fetchColumn();
-            $insert = $pdo->prepare("INSERT INTO {$issues} (import_id, line_number, sku, level, column_name, code, params) VALUES (?, ?, ?, 'warning', 'images', ?, ?)");
-
-            foreach ($failures as $failure) {
+        // one photo per round: its warning is saved at once, and "Cancel" (which may come from another request) stops the work
+        do {
+            foreach ($this->images->work($id, 0.0) as $failure) {
                 if ($count >= self::ISSUES_MAX) {
                     break;
                 }
@@ -390,14 +437,82 @@ final class ProductImportService
                 $insert->execute([$id, $failure['line'], $failure['sku'], $failure['code'], mb_substr(json_encode($failure['params'], JSON_UNESCAPED_UNICODE) ?: '', 0, 500)]);
                 $count++;
             }
-        }
+
+            $current = $this->row($id);
+        } while ($current !== null && in_array($current['status'], self::OPEN, true) && $this->images->pending($id) > 0 && microtime(true) < $deadline);
 
         if ($this->images->pending($id) === 0) {
-            $pdo->prepare("UPDATE {$table} SET status = 'done', finished_at = NOW() WHERE id = ?")->execute([$id]);
+            $pdo->prepare("UPDATE {$table} SET status = 'done', finished_at = NOW() WHERE id = ? AND status IN ('ready', 'running')")->execute([$id]);
             @unlink($this->path((string) $import['stored_name']));
         }
 
         return $this->status($id);
+    }
+
+    /** True while cron can load photos without an open page. */
+    public function backgroundReady(): bool
+    {
+        return $this->photos?->available() ?? false;
+    }
+
+    /** Gives the photo stage of a running import to cron, when cron works. Safe to call again and again. */
+    private function handOver(int $id): void
+    {
+        if ($this->photos === null || !$this->photos->available()) {
+            return;
+        }
+
+        $import = $this->row($id);
+
+        if ($import === null || !$this->inPhotoStage($import)) {
+            return;
+        }
+
+        $summary = $this->summary($import);
+
+        if (!($summary['background'] ?? false)) {
+            $summary['background'] = true;
+            $table = Connection::getQuotedTableName('product_imports');
+            Connection::getInstance()->prepare("UPDATE {$table} SET summary = ? WHERE id = ?")->execute([json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $id]);
+        }
+
+        $this->photos->ensure($id);
+    }
+
+    /** @param array<string,mixed> $import */
+    private function inPhotoStage(array $import): bool
+    {
+        return $import['mode'] === 'import' && in_array($import['status'], self::OPEN, true) && ($this->summary($import)['phase'] ?? 'rows') === 'images';
+    }
+
+    /**
+     * The imports whose photos were given to cron: all unfinished ones and the last finished one (its failed photos are still
+     * of interest). Calling it also repairs a lost job.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function background(): array
+    {
+        $table = Connection::getQuotedTableName('product_imports');
+        $rows = Connection::getInstance()->query("SELECT * FROM {$table} WHERE mode = 'import' ORDER BY id DESC LIMIT 50")->fetchAll(\PDO::FETCH_ASSOC);
+        $list = [];
+        $finished = false;
+
+        foreach ($rows as $row) {
+            if (!($this->summary($row)['background'] ?? false)) {
+                continue;
+            }
+
+            if ($this->inPhotoStage($row)) {
+                $this->handOver((int) $row['id']);
+                $list[] = $this->present($row);
+            } elseif ($row['status'] === 'done' && !$finished) {
+                $finished = true;
+                $list[] = $this->present($row);
+            }
+        }
+
+        return $list;
     }
 
     /**
@@ -416,15 +531,9 @@ final class ProductImportService
         $insert = $pdo->prepare("INSERT INTO {$issues} (import_id, line_number, sku, level, column_name, code, params) VALUES (?, ?, ?, ?, ?, ?, ?)");
         $count = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'warning' => 0];
         $brands = (array) ($summary['new_brands'] ?? []);
+        $values = (array) ($summary['new_values'] ?? []);
 
-        foreach ($batch as [$lineNumber, $cells]) {
-            [$row, $overflow] = $this->assoc($header, $cells);
-
-            if ($overflow) {
-                $result = ['status' => 'failed', 'sku' => mb_substr(trim($row['sku'] ?? ''), 0, 64), 'errors' => [['column' => '', 'code' => 'import_error_columns_mismatch', 'params' => []]], 'warnings' => [], 'new_brand' => null, 'images' => false];
-            } else {
-                $result = $this->rows->process($row, $dry, $id, $lineNumber);
-            }
+        foreach ($this->results($id, $batch, $header, $dry) as [$lineNumber, $result]) {
 
             $count[$result['status']]++;
 
@@ -434,6 +543,12 @@ final class ProductImportService
 
             if ($result['new_brand'] !== null && count($brands) < self::BRANDS_KEPT) {
                 $brands[mb_strtolower($result['new_brand'], 'UTF-8')] = $result['new_brand'];
+            }
+
+            foreach ($result['new_values'] ?? [] as $value) {
+                if (count($values) < self::VALUES_KEPT) {
+                    $values[mb_strtolower($value, 'UTF-8')] ??= $value;
+                }
             }
 
             if ($result['images']) {
@@ -454,12 +569,64 @@ final class ProductImportService
         }
 
         $summary['new_brands'] = $brands;
+        $summary['new_values'] = $values;
         $pdo->prepare(
             "UPDATE {$table} SET processed_rows = processed_rows + ?, created_rows = created_rows + ?, updated_rows = updated_rows + ?, skipped_rows = skipped_rows + ?,
                     failed_rows = failed_rows + ?, warning_rows = warning_rows + ?, byte_offset = ?, line_number = ?, summary = ? WHERE id = ?"
         )->execute([count($batch), $count['created'], $count['updated'], $count['skipped'], $count['failed'], $count['warning'], $offset, $line, json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $id]);
 
         return ['summary' => $summary, 'issues' => $storedIssues];
+    }
+
+    /**
+     * Rows one by one, consecutive rows with the same "group" together.
+     *
+     * @param list<array{0: int, 1: list<string>}> $batch
+     * @param list<string> $header
+     * @return list<array{0: int, 1: array<string,mixed>}> [line number, result of the row]
+     */
+    private function results(int $id, array $batch, array $header, bool $dry): array
+    {
+        $units = [];
+        $last = '';
+
+        foreach ($batch as [$lineNumber, $cells]) {
+            [$row, $overflow] = $this->assoc($header, $cells);
+            $group = self::groupKey($row['group'] ?? '');
+
+            if ($group !== '' && $group === $last) {
+                $units[count($units) - 1][] = [$lineNumber, $row, $overflow];
+            } else {
+                $units[] = [[$lineNumber, $row, $overflow]];
+            }
+
+            $last = $group;
+        }
+
+        $out = [];
+
+        foreach ($units as $unit) {
+            $mismatch = in_array(true, array_column($unit, 2), true);
+
+            if ($mismatch) {
+                foreach ($unit as [$lineNumber, $row, $overflow]) {
+                    $out[] = [$lineNumber, ['status' => 'failed', 'sku' => mb_substr(trim($row['sku'] ?? ''), 0, 64), 'errors' => [['column' => '', 'code' => $overflow ? 'import_error_columns_mismatch' : 'import_error_group_failed', 'params' => []]], 'warnings' => [], 'new_brand' => null, 'images' => false]];
+                }
+            } elseif (self::groupKey($unit[0][1]['group'] ?? '') === '') {
+                $out[] = [$unit[0][0], $this->rows->process($unit[0][1], $dry, $id, $unit[0][0])];
+            } else {
+                foreach ($this->rows->processGroup(array_column($unit, 1), $dry, $id, array_column($unit, 0)) as $i => $result) {
+                    $out[] = [$unit[$i][0], $result];
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    private static function groupKey(string $value): string
+    {
+        return mb_strtolower(trim($value), 'UTF-8');
     }
 
     /**
@@ -483,8 +650,9 @@ final class ProductImportService
                 continue;
             }
 
-            if (in_array($name, $known, true)) {
-                $row[$name] = $value;
+            // an unknown attribute column is kept: its filled cells are errors of their rows, not silently ignored
+            if (in_array($name, $known, true) || str_starts_with($name, ImportAttributes::PREFIX) || str_starts_with($name, ImportVariants::PREFIX)) {
+                $row[$name] = CsvText::decodeCell($value);
             }
         }
 
@@ -521,9 +689,20 @@ final class ProductImportService
     public function open(): ?array
     {
         $table = Connection::getQuotedTableName('product_imports');
-        $id = Connection::getInstance()->query("SELECT id FROM {$table} WHERE status IN ('ready', 'running') OR (mode = 'preview' AND status = 'done') ORDER BY id DESC LIMIT 1")->fetchColumn();
+        $rows = Connection::getInstance()->query("SELECT * FROM {$table} WHERE status IN ('ready', 'running') OR (mode = 'preview' AND status = 'done') ORDER BY id DESC")->fetchAll(\PDO::FETCH_ASSOC);
+        $background = $this->backgroundReady();
 
-        return $id === false ? null : $this->status((int) $id);
+        foreach ($rows as $row) {
+            if ($background && $this->inPhotoStage($row)) {
+                $this->handOver((int) $row['id']);
+
+                continue;
+            }
+
+            return $this->present($row);
+        }
+
+        return null;
     }
 
     /** @return list<array<string,mixed>> the latest imports, newest first */
@@ -540,11 +719,11 @@ final class ProductImportService
      *
      * @return list<array{id: int, line: int, sku: string, level: string, column: string, code: string, params: array<string,scalar>}>
      */
-    public function issues(int $id, int $afterId = 0, int $limit = 50): array
+    public function issues(int $id, int $afterId = 0, int $limit = 50, ?string $column = null): array
     {
         $table = Connection::getQuotedTableName('product_import_issues');
-        $stmt = Connection::getInstance()->prepare("SELECT id, line_number, sku, level, column_name, code, params FROM {$table} WHERE import_id = ? AND id > ? ORDER BY id LIMIT " . max(1, min($limit, 1000)));
-        $stmt->execute([$id, $afterId]);
+        $stmt = Connection::getInstance()->prepare("SELECT id, line_number, sku, level, column_name, code, params FROM {$table} WHERE import_id = ? AND id > ?" . ($column !== null ? ' AND column_name = ?' : '') . " ORDER BY id LIMIT " . max(1, min($limit, 1000)));
+        $stmt->execute($column !== null ? [$id, $afterId, $column] : [$id, $afterId]);
         $list = [];
 
         foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
@@ -566,6 +745,7 @@ final class ProductImportService
         $status = (string) $row['status'];
         $mode = (string) $row['mode'];
         $brands = array_values((array) ($summary['new_brands'] ?? []));
+        $values = array_values((array) ($summary['new_values'] ?? []));
 
         return [
             'id' => (int) $row['id'],
@@ -591,8 +771,14 @@ final class ProductImportService
             'duplicate_examples' => (array) ($summary['duplicate_examples'] ?? []),
             'new_brands' => array_slice($brands, 0, 20),
             'new_brands_count' => count($brands),
+            'new_values' => array_slice($values, 0, 20),
+            'new_values_count' => count($values),
             'images_rows' => (int) ($summary['images_rows'] ?? 0),
             'phase' => (string) ($summary['phase'] ?? 'rows'),
+            'queued' => (bool) ($summary['background'] ?? false),
+            'background_ready' => $ready = $this->backgroundReady(),
+            // true = cron is loading the photos right now, the page may be closed
+            'background' => $ready && (bool) ($summary['background'] ?? false) && $this->inPhotoStage($row),
             'photos' => $mode === 'import' && (int) ($summary['images_rows'] ?? 0) > 0
                 ? $this->images->counts((int) $row['id'])
                 : ['total' => 0, 'pending' => 0, 'done' => 0, 'skipped' => 0, 'failed' => 0],
@@ -630,16 +816,25 @@ final class ProductImportService
     {
         $pdo = Connection::getInstance();
         $table = Connection::getQuotedTableName('product_imports');
-        $busy = $pdo->query("SELECT id FROM {$table} WHERE mode = 'import' AND status IN ('ready', 'running') AND updated_at > DATE_SUB(NOW(), INTERVAL " . self::BUSY_MINUTES . ' MINUTE) ORDER BY id DESC LIMIT 1')->fetchColumn();
+        // Photos that cron loads do not stand in the way of a new file, and they are not dropped by it.
+        $background = $this->backgroundReady();
+        $recent = $pdo->query("SELECT * FROM {$table} WHERE mode = 'import' AND status IN ('ready', 'running') AND updated_at > DATE_SUB(NOW(), INTERVAL " . self::BUSY_MINUTES . ' MINUTE) ORDER BY id DESC')->fetchAll(\PDO::FETCH_ASSOC);
 
-        if ($busy !== false) {
-            return (int) $busy;
+        foreach ($recent as $row) {
+            if (!($background && $this->inPhotoStage($row))) {
+                return (int) $row['id'];
+            }
         }
 
-        $others = $pdo->query("SELECT id FROM {$table} WHERE status IN ('ready', 'running') OR (mode = 'preview' AND status = 'done')")->fetchAll(\PDO::FETCH_COLUMN);
+        $others = $pdo->query("SELECT * FROM {$table} WHERE status IN ('ready', 'running') OR (mode = 'preview' AND status = 'done')")->fetchAll(\PDO::FETCH_ASSOC);
 
-        foreach ($others as $id) {
-            $this->discard((int) $id);
+        foreach ($others as $row) {
+            // handed to cron earlier: it waits for cron (or for "Continue"), it is not thrown away
+            if ($this->inPhotoStage($row) && ($background || ($this->summary($row)['background'] ?? false))) {
+                continue;
+            }
+
+            $this->discard((int) $row['id']);
         }
 
         return null;
@@ -650,7 +845,7 @@ final class ProductImportService
     {
         $pdo = Connection::getInstance();
         $table = Connection::getQuotedTableName('product_imports');
-        $old = $pdo->query("SELECT id, stored_name FROM {$table} WHERE created_at < DATE_SUB(NOW(), INTERVAL " . self::KEEP_DAYS . ' DAY)')->fetchAll(\PDO::FETCH_ASSOC);
+        $old = $pdo->query("SELECT id, stored_name FROM {$table} WHERE updated_at < DATE_SUB(NOW(), INTERVAL " . self::KEEP_DAYS . ' DAY)')->fetchAll(\PDO::FETCH_ASSOC);
 
         foreach ($old as $row) {
             @unlink($this->path((string) $row['stored_name']));

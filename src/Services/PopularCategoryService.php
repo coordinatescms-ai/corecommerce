@@ -78,8 +78,7 @@ class PopularCategoryService
      */
     private function fillByProducts(int $need, array $exclude): array
     {
-        $products = Connection::getQuotedTableName('products');
-        $direct = Connection::getInstance()->query("SELECT category_id, COUNT(*) FROM {$products} WHERE category_id IS NOT NULL AND stock > 0 GROUP BY category_id")->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $direct = \App\Catalog\ProductCategories::counts(true);
         $totals = [];
 
         foreach ($this->catalog->roots() as $root) {

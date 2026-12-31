@@ -29,7 +29,8 @@ class DatabaseQueue implements QueueInterface
         $stmt = $pdo->prepare("INSERT INTO {$table} (queue, type, payload, max_attempts, available_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))");
         $stmt->execute([$queue, $type, json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), max(1, $maxAttempts), max(0, $delaySeconds)]);
 
-        $this->pushed = true;
+        // QUEUE_DRIVER=sync runs only the default queue after the response; other queues wait for cron.
+        $this->pushed = $this->pushed || $queue === 'default';
 
         return (int) $pdo->lastInsertId();
     }

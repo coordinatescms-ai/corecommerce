@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Attributes\AttributeType;
 use App\Models\Category;
+use App\Support\Slugger;
 use CoreCommerce\Core\Database\Connection;
 
 /**
@@ -15,6 +16,67 @@ use CoreCommerce\Core\Database\Connection;
 class ProductAttributeService
 {
     public const NUMBER_INTEGER_DIGITS = 13;
+    public const LABEL_MAX = 150;
+    private const CODE_MAX = 64;
+
+    /** @return array<int,string> attribute id => code, in the order of the dictionary */
+    public function codes(): array
+    {
+        $table = Connection::getQuotedTableName('attributes');
+
+        return array_map('strval', Connection::getInstance()->query("SELECT id, code FROM {$table} ORDER BY sort_order, name")->fetchAll(\PDO::FETCH_KEY_PAIR));
+    }
+
+    /** The value with this label (compared like the unique index of the table, so case does not matter). */
+    public function findValue(int $attributeId, string $label): ?int
+    {
+        $table = Connection::getQuotedTableName('attribute_values');
+        $stmt = Connection::getInstance()->prepare("SELECT id FROM {$table} WHERE attribute_id = ? AND label = ? LIMIT 1");
+        $stmt->execute([$attributeId, $label]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
+    }
+
+    /** Adds a value to the end of the list of a select / multiselect attribute. */
+    public function addValue(int $attributeId, string $label): int
+    {
+        $pdo = Connection::getInstance();
+        $table = Connection::getQuotedTableName('attribute_values');
+        $stmt = $pdo->prepare("SELECT code, sort_order FROM {$table} WHERE attribute_id = ?");
+        $stmt->execute([$attributeId]);
+        $codes = [];
+        $sort = 0;
+
+        foreach ($stmt->fetchAll(\PDO::FETCH_NUM) as [$code, $order]) {
+            $codes[mb_strtolower((string) $code)] = true;
+            $sort = max($sort, (int) $order);
+        }
+
+        $base = Slugger::slug($label, self::CODE_MAX);
+        $base = $base !== '' ? $base : 'value';
+        $code = $base;
+
+        for ($i = 2; isset($codes[$code]); $i++) {
+            $suffix = '-' . $i;
+            $code = substr($base, 0, self::CODE_MAX - strlen($suffix)) . $suffix;
+        }
+
+        $pdo->prepare("INSERT INTO {$table} (attribute_id, code, label, sort_order) VALUES (?, ?, ?, ?)")
+            ->execute([$attributeId, $code, $label, $sort + 10]);
+
+        return (int) $pdo->lastInsertId();
+    }
+
+    /** @return int[] the static attributes of the product, in their order */
+    public function staticIds(int $productId): array
+    {
+        $table = Connection::getQuotedTableName('product_attributes');
+        $stmt = Connection::getInstance()->prepare("SELECT attribute_id FROM {$table} WHERE product_id = ? AND role = 'static' ORDER BY sort_order, attribute_id");
+        $stmt->execute([$productId]);
+
+        return array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
+    }
 
     /**
      * Whole dictionary for the form, in display order (group, attribute order).

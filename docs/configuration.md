@@ -32,7 +32,7 @@ If the connection fails the visitor sees a short error page (HTTP 503) and the d
 | `CACHE_DRIVER` | `file` | `file` or `redis`. If Redis cannot be reached, the shop uses the file cache instead of failing. |
 | `CACHE_PREFIX` | `corecommerce_` | Prefix of cache keys (useful when several shops share one Redis) |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | `127.0.0.1`, `6379`, empty | Redis connection |
-| `QUEUE_DRIVER` | `sync` | `sync`: background jobs run right after the response. `database`: jobs wait for the `queue_work` cron task. Failed jobs are retried in both modes. |
+| `QUEUE_DRIVER` | `sync` | `sync`: background jobs run right after the response. `database`: jobs wait for the `queue_work` cron task. Failed jobs are retried in both modes. The photos of a CSV import have their own queue, which only cron runs (see [Cron and queue](cron-and-queue.md)). |
 | `VIEW_CACHE` | `true` | `true` caches compiled templates (right for a live shop). `false` recompiles every time: use it while editing templates. |
 | `CATALOG_COLUMNS` | `3` | Product cards in a row on category pages: `3` (9 products per portion) or `4` (12 per portion) |
 

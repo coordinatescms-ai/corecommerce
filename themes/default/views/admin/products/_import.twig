@@ -9,6 +9,7 @@
     duplicates: translator.trans('import_note_duplicates', {count: ':count', examples: ':examples'}),
     ignored: translator.trans('import_note_ignored', {columns: ':columns'}),
     brands: translator.trans('import_note_brands', {count: ':count', names: ':names'}),
+    values: translator.trans('import_note_values', {count: ':count', names: ':names'}),
     images: translator.trans('import_note_images', {count: ':count'}),
     photos_progress: translator.trans('import_photos_progress', {done: ':done', total: ':total'}),
     photos_paused: translator.trans('import_photos_paused', {done: ':done', total: ':total'}),
@@ -19,7 +20,19 @@
     issue_line: translator.trans('import_issue_line', {line: ':line'}),
     generic_error: translator.trans('import_error_generic'),
     too_large: translator.trans('import_error_file_size', {size: ':size'}),
-    no_file: translator.trans('import_error_file_missing')
+    no_file: translator.trans('import_error_file_missing'),
+    bg_handed: translator.trans('import_bg_handed'),
+    bg_before: translator.trans('import_bg_before'),
+    no_cron: translator.trans('import_bg_no_cron'),
+    bg_title: translator.trans('import_bg_title', {name: ':name'}),
+    bg_progress: translator.trans('import_bg_progress', {done: ':done', total: ':total', added: ':added', skipped: ':skipped', failed: ':failed'}),
+    bg_done: translator.trans('import_bg_done', {added: ':added', skipped: ':skipped', failed: ':failed'}),
+    bg_stalled: translator.trans('import_bg_stalled'),
+    bg_continue: translator.trans('import_bg_continue_here'),
+    bg_hide: translator.trans('import_bg_hide'),
+    bg_cancel: translator.trans('import_discard_button'),
+    bg_cancel_confirm: translator.trans('import_bg_cancel_confirm'),
+    report: translator.trans('import_report_link')
 } %}
 <details id="product-import" class="mb-4 rounded-lg border border-slate-200 bg-white shadow-sm" data-i18n="{{ pi_i18n|json_encode }}" data-max-mb="8">
     <summary class="cursor-pointer select-none px-4 py-3 text-sm font-medium text-slate-700">{{ translator.trans('import_title') }}</summary>
@@ -28,6 +41,8 @@
             <p><span class="font-medium text-slate-800">{{ translator.trans('import_required_label') }}</span> {{ translator.trans('import_required_text') }}</p>
             <p><span class="font-medium text-slate-800">{{ translator.trans('import_optional_label') }}</span> {{ translator.trans('import_optional_text') }}</p>
             <p>{{ translator.trans('import_translations_text') }}</p>
+            <p>{{ translator.trans('import_attributes_text') }}</p>
+            <p>{{ translator.trans('import_variants_text') }}</p>
             <p>{{ translator.trans('import_rules_text') }}</p>
             <p><a href="/admin/products/import/template" class="text-blue-600 hover:underline">{{ translator.trans('import_template_link') }}</a></p>
         </div>
@@ -41,9 +56,12 @@
             <button type="submit" data-pi-check class="rounded-md border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('import_check_button') }}</button>
         </form>
 
+        {# the photos that cron is loading: they stay visible after the page was closed and opened again #}
+        <div data-pi-background class="space-y-3"></div>
+
         <div data-pi-panel class="mt-4 hidden">
             <p data-pi-title class="text-sm font-medium text-slate-900"></p>
-            <div class="mt-2 h-2 w-full overflow-hidden rounded bg-slate-200"><div data-pi-bar class="h-2 bg-blue-600" style="width:0%"></div></div>
+            <div data-pi-track class="mt-2 h-2 w-full overflow-hidden rounded bg-slate-200"><div data-pi-bar class="h-2 bg-blue-600" style="width:0%"></div></div>
             <p data-pi-result class="mt-3 text-sm text-slate-700"></p>
             <ul data-pi-notes class="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600"></ul>
             <div data-pi-issues class="mt-3 hidden">
@@ -101,7 +119,9 @@
         else if (running) { result = fill(imp.mode === 'preview' ? t.checking : t.importing, counts); }
         else { result = fill(t.paused, counts); }
         if (imp.mode === 'import' && ph.total > 0 && imp.status === 'done') { result += ' ' + fill(t.photos_result, { added: ph.done, skipped: ph.skipped, failed: ph.failed }); }
+        if (imp.background) { result = fill(t.finished, counts) + ' ' + t.bg_handed; }
         if (imp.error_message) { result += ' ' + imp.error_message; }
+        show(q('[data-pi-track]'), !imp.background);
         q('[data-pi-title]').textContent = title + (imp.mode === 'import' ? '' : '');
         q('[data-pi-result]').textContent = result;
 
@@ -109,14 +129,19 @@
         if (imp.duplicates > 0) notes.push(fill(t.duplicates, { count: imp.duplicates, examples: imp.duplicate_examples.join(', ') }));
         if (imp.ignored_columns.length) notes.push(fill(t.ignored, { columns: imp.ignored_columns.join(', ') }));
         if (imp.new_brands_count > 0) notes.push(fill(t.brands, { count: imp.new_brands_count, names: imp.new_brands.join(', ') }));
+        if (imp.new_values_count > 0) notes.push(fill(t.values, { count: imp.new_values_count, names: imp.new_values.join(', ') }));
         if (imp.images_rows > 0) notes.push(fill(t.images, { count: imp.images_rows }));
         if (imp.encoding && imp.encoding !== 'UTF-8') notes.push(fill(t.encoding, { encoding: imp.encoding }));
+        // said before the import starts: may the page be closed during the photo stage or not
+        if (imp.images_rows > 0 && (imp.checked || (imp.mode === 'import' && imp.active && !imp.background))) {
+            notes.push(imp.background_ready ? t.bg_before : t.no_cron);
+        }
         var list = q('[data-pi-notes]'); list.textContent = '';
         notes.forEach(function (n) { var li = document.createElement('li'); li.textContent = n; list.appendChild(li); });
 
         show(btnStart, imp.checked && !running);
-        show(btnContinue, imp.active && !running);
-        show(btnDiscard, (imp.active || imp.checked) && !running);
+        show(btnContinue, imp.active && !imp.background && !running);
+        show(btnDiscard, (imp.active || imp.checked) && !imp.background && !running);
         show(checkBtn, !running);
         if (!imp.active && !imp.checked) { show(btnDiscard, false); }
         loadIssues(imp);
@@ -151,8 +176,9 @@
                 }
                 failures = 0; current = d.import; render(current);
                 if (d.busy) { setTimeout(next, 1500); return; }
-                if (current.active) { next(); return; }
+                if (current.active && !current.background) { next(); return; }
                 running = false; render(current);
+                if (current.background) { refreshBackground(); }
             }).catch(function () {
                 if (++failures >= 3) { running = false; fail(t.generic_error); render(current); return; }
                 setTimeout(next, 2000);
@@ -190,9 +216,75 @@
         });
     });
 
+    // ---- the photos cron is working on
+    var bgBox = q('[data-pi-background]'), bgTimer = null, hiddenKey = 'cc.import.hidden';
+    var hiddenId = function () { try { return window.localStorage.getItem(hiddenKey); } catch (e) { return null; } };
+    var el = function (tag, className, text) { var node = document.createElement(tag); node.className = className; if (text) node.textContent = text; return node; };
+    var button = function (label, onClick) {
+        var b = el('button', 'rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50', label);
+        b.type = 'button'; b.addEventListener('click', onClick); return b;
+    };
+
+    var card = function (imp) {
+        var ph = imp.photos, done = ph.total - ph.pending, map = { done: done, total: ph.total, added: ph.done, skipped: ph.skipped, failed: ph.failed };
+        var box = el('div', 'rounded-md border border-slate-200 p-3');
+        box.appendChild(el('p', 'text-sm font-medium text-slate-900', fill(t.bg_title, { name: imp.name })));
+        var track = el('div', 'mt-2 h-2 w-full overflow-hidden rounded bg-slate-200'), line = el('div', 'h-2 bg-blue-600');
+        line.style.width = (ph.total > 0 ? Math.round(done * 100 / ph.total) : 0) + '%';
+        track.appendChild(line); box.appendChild(track);
+        box.appendChild(el('p', 'mt-2 text-sm text-slate-700', fill(imp.active ? t.bg_progress : t.bg_done, map)));
+        if (imp.active) box.appendChild(el('p', 'mt-1 text-sm ' + (imp.background ? 'text-slate-600' : 'text-amber-700'), imp.background ? t.bg_handed : t.bg_stalled));
+
+        if (ph.failed > 0) {
+            var ul = el('ul', 'mt-2 max-h-56 overflow-y-auto space-y-1 text-sm text-amber-700');
+            box.appendChild(ul);
+            get('/admin/products/import/' + imp.id + '/issues?column=images').then(function (d) {
+                if (!d.ok) return;
+                d.issues.forEach(function (i) { ul.appendChild(el('li', '', fill(t.issue_line, { line: i.line }) + (i.sku ? ' · ' + i.sku : '') + ': ' + i.message)); });
+            });
+        }
+        if (ph.failed > 0 || imp.warnings > 0 || imp.failed > 0) {
+            var link = el('a', 'mt-2 inline-block text-sm text-blue-600 hover:underline', t.report);
+            link.href = '/admin/products/import/' + imp.id + '/report';
+            box.appendChild(link);
+        }
+
+        var actions = el('div', 'mt-3 flex flex-wrap gap-2');
+        if (imp.active) {
+            if (!imp.background) actions.appendChild(button(t.bg_continue, function () { if (running) return; current = imp; bgBox.textContent = ''; loop(); }));
+            actions.appendChild(button(t.bg_cancel, function () {
+                if (!window.confirm(t.bg_cancel_confirm)) return;
+                post('/admin/products/import/' + imp.id + '/discard').then(function (d) { if (!d.ok) { fail(d.message || t.generic_error); } refreshBackground(); });
+            }));
+        } else {
+            actions.appendChild(button(t.bg_hide, function () { try { window.localStorage.setItem(hiddenKey, String(imp.id)); } catch (e) {} box.remove(); }));
+        }
+        box.appendChild(actions);
+        return box;
+    };
+
+    var drawBackground = function (list) {
+        // an import this page is loading itself is shown by the panel only
+        var visible = list.filter(function (imp) {
+            if (running && current && current.id === imp.id) return false;
+            return imp.active || String(imp.id) !== hiddenId();
+        });
+        bgBox.textContent = '';
+        visible.forEach(function (imp) { bgBox.appendChild(card(imp)); });
+        if (visible.length) root.open = true;
+        clearTimeout(bgTimer);
+        if (list.some(function (imp) { return imp.active; })) bgTimer = setTimeout(refreshBackground, 5000);
+    };
+
+    var refreshBackground = function () {
+        get('/admin/products/import/state').then(function (d) { if (d.ok) drawBackground(d.background); })
+            .catch(function () { clearTimeout(bgTimer); bgTimer = setTimeout(refreshBackground, 15000); });
+    };
+
     get('/admin/products/import/state').then(function (d) {
-        if (!d.ok || !d.open) return;
-        root.open = true; current = d.open; render(current);
+        if (!d.ok) return;
+        if (d.open) { root.open = true; current = d.open; render(current); }
+        drawBackground(d.background);
     });
 })();
 </script>

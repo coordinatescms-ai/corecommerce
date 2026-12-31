@@ -128,7 +128,7 @@ class CatalogFilterService
         $brands = Connection::getQuotedTableName('brands');
         $values = Connection::getQuotedTableName('attribute_values');
         $defs = $this->definitions($categoryIds);
-        $inCategory = $this->in('p.category_id', $categoryIds);
+        $inCategory = \App\Catalog\ProductCategories::condition($categoryIds);
         $out = [];
 
         // --- price: the bounds are of the whole category, so the slider does not jump while the visitor narrows the result
@@ -271,7 +271,7 @@ class CatalogFilterService
         $attributes = Connection::getQuotedTableName('attributes');
         $facets = Connection::getQuotedTableName('product_facets');
         $products = Connection::getQuotedTableName('products');
-        $in = $this->in('p.category_id', $categoryIds);
+        $in = \App\Catalog\ProductCategories::condition($categoryIds);
         $stmt = Connection::getInstance()->prepare(
             "SELECT a.id, {$ta->col('name')} AS name, a.type, {$ta->col('unit')} AS unit, a.number_scale FROM {$attributes} a {$ta->join()}
               WHERE a.is_filterable = 1
@@ -301,7 +301,7 @@ class CatalogFilterService
     private function where(array $categoryIds, FilterQuery $q, array $defs, ?string $skip): array
     {
         $facets = Connection::getQuotedTableName('product_facets');
-        [$sql, $params] = $this->in('p.category_id', $categoryIds);
+        [$sql, $params] = \App\Catalog\ProductCategories::condition($categoryIds);
         $parts = [$sql];
 
         if ($skip !== 'price') {

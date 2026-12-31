@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Models\Category;
 use App\Translation\CatalogTranslator;
 use App\Translation\TranslationSchema;
-use CoreCommerce\Core\Database\Connection;
 
 /**
  * Category carousel of the home page: the categories the manager marked "Show on the home page in the carousel".
@@ -114,12 +113,7 @@ class CategoryCarouselService
     /** @return array<int,int> category id => number of products in stock that belong to it directly */
     private function inStock(): array
     {
-        $products = Connection::getQuotedTableName('products');
-        $rows = Connection::getInstance()
-            ->query("SELECT category_id, COUNT(*) FROM {$products} WHERE category_id IS NOT NULL AND stock > 0 GROUP BY category_id")
-            ->fetchAll(\PDO::FETCH_KEY_PAIR);
-
-        return array_map('intval', $rows);
+        return \App\Catalog\ProductCategories::counts(true);
     }
 
     private function hasStock(int $id, array $inStock): bool

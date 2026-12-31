@@ -4,10 +4,12 @@
 {% block title %}{{ translator.trans('admin_menu_products') }}{% endblock %}
 
 {% block content %}
+{% set filtered = search != '' or category != '' %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">{{ translator.trans('admin_menu_products') }}</h1>
     <div class="flex flex-wrap items-center gap-3">
         <button type="button" data-pb-open class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">{{ translator.trans('price_bulk_button') }}</button>
+        <a href="/admin/products/export{% if filtered %}?{{ {q: search, category: category}|url_encode }}{% endif %}" title="{{ translator.trans('export_hint') }}" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('export_button') }}</a>
         <a href="/admin/brands" class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">{{ translator.trans('brands') }}</a>
         <a href="/admin/products/create" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
             {{ icons.icon('plus', 'w-4 h-4') }}{{ translator.trans('admin_new_product') }}
@@ -15,7 +17,6 @@
     </div>
 </div>
 
-{% set filtered = search != '' or category != '' %}
 <form method="GET" action="/admin/products" class="mb-4 flex flex-wrap items-center gap-2" role="search" data-product-filter>
     <label for="q" class="sr-only">{{ translator.trans('product_search') }}</label>
     <input id="q" name="q" type="search" value="{{ search }}" maxlength="100" placeholder="{{ translator.trans('product_search') }}"

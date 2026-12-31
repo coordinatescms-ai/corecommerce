@@ -66,6 +66,7 @@ RouteLoader::group(['prefix' => '/admin', 'middleware' => ['admin']], function (
 
     RouteLoader::get('/products', 'App\Admin\Controllers\ProductController@index');
     // CSV import: before "/products/{id}", which would read "import" as an id.
+    RouteLoader::get('/products/export', 'App\Admin\Controllers\ProductImportController@export');
     RouteLoader::get('/products/import/template', 'App\Admin\Controllers\ProductImportController@template');
     RouteLoader::get('/products/import/state', 'App\Admin\Controllers\ProductImportController@state');
     RouteLoader::post('/products/import', 'App\Admin\Controllers\ProductImportController@upload');

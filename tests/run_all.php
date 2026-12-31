@@ -49,7 +49,12 @@ $plain = [
 
 $database = [
     'tests/Catalog/admin_product_list.php',
+    'tests/Catalog/extra_categories.php',
     'tests/Import/product_import.php',
+    'tests/Import/photo_background.php',
+    'tests/Import/attributes.php',
+    'tests/Import/variants.php',
+    'tests/Import/export.php',
     'tests/Profit/schema.php',
     'tests/Profit/cost.php',
     'tests/Profit/orders.php',

@@ -3,6 +3,25 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [1.2.0] - 2026-12-31
+
+### Added
+- CSV export of products in the import format (button on the Products page, follows the search and the category filter); a large catalogue is downloaded as a ZIP of files. Importing the file back changes nothing.
+- Sitemap: the catalog page `/categories`.
+- CSV import of products with options: one row per SKU, columns `group` and `opt_<code>`; base price and surcharges are computed from the SKU prices.
+- CSV import: product attributes in the columns `attr_<code>`; new list values are created and shown by the check.
+- Additional categories of a product (product form and the CSV column `extra_categories`): the product is listed, filtered, searched and counted in them too. New table `product_categories` (migration `2026_12_30_000001`).
+- CSV import: photos are loaded by cron in the background, so the tab may be closed; the Products page shows the progress and the photos that failed. Without cron the page loads them itself, as before. A new file may be imported meanwhile.
+
+### Fixed
+- CSV import: a photo that stopped the PHP process (time or memory limit) is no longer retried for ever.
+
+### Upgrade notes
+- The update button runs the database migration and clears the caches. A shop updated with git runs `php bin/console migrate`.
+- Loading photos in the background needs a working cron (`cron_manager.php` every minute).
+
 ## [1.1.0] - 2026-12-27
 
 ### Added

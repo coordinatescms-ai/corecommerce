@@ -25,7 +25,7 @@ Without cron the shop works, but background jobs, unpaid-order cancellation, upd
 
 | Task | Does |
 |---|---|
-| `queue_work` | Runs due background jobs |
+| `queue_work` | Runs due background jobs, then one slice of the long `background` queue (the photos of a CSV import) |
 | `delivery_sync` | Refreshes carrier directories (once a day) |
 | `delivery_track` | Asks carriers about waybills that are not final yet |
 | `cart_prune` | Deletes saved carts nobody touched for a long time |
@@ -84,3 +84,7 @@ Rules for handlers:
 - Keep the payload small and put ids in it, not whole objects. Never put secrets in it.
 
 Failures are written to the log with the job id and type.
+
+### Long work: the `background` queue
+
+Work that takes minutes, such as the photos of a CSV import, goes into the separate queue `background`. Only the `queue_work` task (or `php bin/console queue:work`) takes it, one slice per run, after the ordinary jobs. It never runs inside a web request, not even with `QUEUE_DRIVER=sync`. Without a working cron the import page loads the photos itself (see [Product import](product-import.md#photos-in-the-background)).

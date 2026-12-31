@@ -38,6 +38,8 @@ try {
 DeliveryServiceProvider::register($app);
 \App\Integration\IntegrationServiceProvider::register($app);
 \App\Translation\TranslationServiceProvider::register($app);
+// the photos of a CSV import are processed by cron with the "Media" settings of the shop
+$app->getContainer()->singleton(\App\Services\MediaSettingsService::class, fn($c) => new \App\Services\MediaSettingsService($c->make(SettingsService::class), PUBLIC_PATH . DIRECTORY_SEPARATOR . 'uploads'));
 CronServiceProvider::register($app);
 \App\Mail\MailServiceProvider::register($app);
 \App\Modules\ModuleLoader::register($app, MODULES_PATH);

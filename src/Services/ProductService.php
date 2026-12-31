@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Profit\CostService;
 use App\Models\Category;
+use App\Catalog\ProductCategories;
 use App\Models\Product;
 use App\Support\MeasureUnits;
 use App\Support\Money;
@@ -50,18 +51,24 @@ class ProductService
     }
 
     /**
-     * @param ?int[] $categoryIds only products of these categories; [] = only products without a category; null = all
-     * @return array{rows: array<int, array<string,mixed>>, total: int, pages: int, page: int, per_page: int}
+     * Every product of the list with these filters, not only one page (the export).
+     *
+     * @return list<int>
      */
-    public function list(string $search, int $page, int $perPage = self::PER_PAGE, ?array $categoryIds = null): array
+    public function ids(string $search, ?array $categoryIds = null): array
     {
-        $perPage = in_array($perPage, self::PER_PAGE_CHOICES, true) ? $perPage : self::PER_PAGE;
-        $pdo = Connection::getInstance();
+        [$where, $params] = $this->filter($search, $categoryIds);
         $products = Connection::getQuotedTableName('products');
-        $brands = Connection::getQuotedTableName('brands');
-        $categories = Connection::getQuotedTableName('categories');
-        $variants = Connection::getQuotedTableName('product_variants');
+        $stmt = Connection::getInstance()->prepare("SELECT p.id FROM {$products} p {$where} ORDER BY p.id");
+        $stmt->execute($params);
 
+        return array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /** @return array{0: string, 1: list<mixed>} the WHERE of the product list (alias p) and its values */
+    private function filter(string $search, ?array $categoryIds): array
+    {
+        $variants = Connection::getQuotedTableName('product_variants');
         $search = trim($search);
         $conditions = [];
         $params = [];
@@ -75,11 +82,28 @@ class ProductService
         if ($categoryIds === []) {
             $conditions[] = 'p.category_id IS NULL';
         } elseif ($categoryIds !== null) {
-            $conditions[] = 'p.category_id IN (' . implode(',', array_fill(0, count($categoryIds), '?')) . ')';
-            $params = [...$params, ...array_values(array_map('intval', $categoryIds))];
+            [$inCategory, $ids] = ProductCategories::condition($categoryIds);
+            $conditions[] = $inCategory;
+            $params = [...$params, ...$ids];
         }
 
-        $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
+        return [$conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions), $params];
+    }
+
+    /**
+     * @param ?int[] $categoryIds only products of these categories; [] = only products without a category; null = all
+     * @return array{rows: array<int, array<string,mixed>>, total: int, pages: int, page: int, per_page: int}
+     */
+    public function list(string $search, int $page, int $perPage = self::PER_PAGE, ?array $categoryIds = null): array
+    {
+        $perPage = in_array($perPage, self::PER_PAGE_CHOICES, true) ? $perPage : self::PER_PAGE;
+        $pdo = Connection::getInstance();
+        $products = Connection::getQuotedTableName('products');
+        $brands = Connection::getQuotedTableName('brands');
+        $categories = Connection::getQuotedTableName('categories');
+        $variants = Connection::getQuotedTableName('product_variants');
+
+        [$where, $params] = $this->filter($search, $categoryIds);
 
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM {$products} p {$where}");
         $stmt->execute($params);
@@ -119,7 +143,7 @@ class ProductService
     public function emptyValues(): array
     {
         return [
-            'name' => '', 'slug' => '', 'description' => '', 'meta_title' => '', 'meta_description' => '', 'category_id' => '', 'brand_id' => '', 'tax_class_id' => '',
+            'name' => '', 'slug' => '', 'description' => '', 'meta_title' => '', 'meta_description' => '', 'category_id' => '', 'extra_category_ids' => [], 'brand_id' => '', 'tax_class_id' => '',
             'sku' => '', 'price' => '', 'old_price' => '', 'stock' => '0', 'cost' => '', 'cost_was' => '',
             'weight_kg' => '', 'length_cm' => '', 'width_cm' => '', 'height_cm' => '',
             'weight_kg_unit' => $this->units()->weightUnit(), 'length_cm_unit' => $this->units()->dimensionUnit(), 'width_cm_unit' => $this->units()->dimensionUnit(), 'height_cm_unit' => $this->units()->dimensionUnit(),
@@ -143,6 +167,7 @@ class ProductService
             'meta_title' => (string) ($product->meta_title ?? ''),
             'meta_description' => (string) ($product->meta_description ?? ''),
             'category_id' => $product->category_id !== null ? (string) $product->category_id : '',
+            'extra_category_ids' => array_map('strval', ProductCategories::of((int) $product->id)),
             'brand_id' => $product->brand_id !== null ? (string) $product->brand_id : '',
             'tax_class_id' => $product->tax_class_id !== null ? (string) $product->tax_class_id : '',
             'sku' => $variant !== null ? (string) $variant['sku'] : '',
@@ -299,6 +324,8 @@ class ProductService
 
                 $product->save();
                 $productId = (int) $product->id;
+                $extra = $values['extra_category_ids'];
+                ProductCategories::save($productId, $extra === null ? null : array_map('intval', $extra), $values['category_id_int']);
 
                 $this->translations?->save(TranslationSchema::PRODUCT, $productId, $translated['rows']);
 
@@ -515,6 +542,10 @@ class ProductService
             'meta_description' => $singleLine($text('meta_description')),
             'category_id' => $categoryRaw,
             'category_id_int' => $id($categoryRaw),
+            // null = the form or the caller did not send the field: the stored ones stay
+            'extra_category_ids' => is_array($input['extra_category_ids'] ?? null)
+                ? array_values(array_unique(array_filter($input['extra_category_ids'], static fn (mixed $v): bool => is_string($v) && $v !== '')))
+                : null,
             'brand_id' => $brandRaw,
             'brand_id_int' => $id($brandRaw),
             'tax_class_id' => $taxClassRaw,
@@ -614,6 +645,18 @@ class ProductService
     /** The category is optional; when it is sent it must exist. */
     private function validateCategory(array $values, array &$errors): void
     {
+        $extra = $values['extra_category_ids'] ?? [];
+
+        if (count($extra) > ProductCategories::MAX) {
+            $errors['extra_category_ids'] = 'error_product_category_invalid';
+        } else {
+            foreach ($extra as $id) {
+                if (!ctype_digit($id) || strlen($id) > 18 || Category::find((int) $id) === null) {
+                    $errors['extra_category_ids'] = 'error_product_category_invalid';
+                }
+            }
+        }
+
         if ($values['category_id'] === '') {
             return;
         }

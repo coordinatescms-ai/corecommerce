@@ -471,8 +471,9 @@ class PriceBulkService
 
         if (!$change->allProducts) {
             if ($change->categoryIds !== []) {
-                $where[] = 'p.category_id IN (' . implode(',', array_fill(0, count($change->categoryIds), '?')) . ')';
-                $bind = [...$bind, ...$change->categoryIds];
+                [$inCategory, $ids] = \App\Catalog\ProductCategories::condition($change->categoryIds);
+                $where[] = $inCategory;
+                $bind = [...$bind, ...$ids];
             }
 
             if ($change->brandIds !== []) {

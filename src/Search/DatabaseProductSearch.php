@@ -39,8 +39,8 @@ final class DatabaseProductSearch implements ProductSearchInterface
         [$where, $params] = $this->where($query);
 
         if ($categoryIds !== []) {
-            $ids = array_values(array_map('intval', $categoryIds));
-            $where .= ' AND p.category_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            [$inCategory, $ids] = \App\Catalog\ProductCategories::condition($categoryIds);
+            $where .= ' AND ' . $inCategory;
             $params = array_merge($params, $ids);
         }
 
@@ -69,8 +69,8 @@ final class DatabaseProductSearch implements ProductSearchInterface
         [$where, $params] = $this->where($query);
         $products = Connection::getQuotedTableName('products');
         $stmt = Connection::getInstance()->prepare(
-            "SELECT p.category_id AS id, COUNT(*) AS cnt FROM {$products} p WHERE {$where} AND p.category_id IS NOT NULL
-             GROUP BY p.category_id ORDER BY cnt DESC, p.category_id ASC LIMIT " . max(1, $limit)
+            'SELECT x.category_id AS id, COUNT(*) AS cnt FROM ' . \App\Catalog\ProductCategories::links() . " x JOIN {$products} p ON p.id = x.product_id WHERE {$where}
+             GROUP BY x.category_id ORDER BY cnt DESC, x.category_id ASC LIMIT " . max(1, $limit)
         );
         $stmt->execute($params);
 

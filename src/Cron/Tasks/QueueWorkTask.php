@@ -3,6 +3,7 @@
 namespace App\Cron\Tasks;
 
 use App\Cron\CronTaskInterface;
+use App\Import\ImportPhotoQueue;
 use App\Support\Queue\Worker;
 
 /** Background jobs (waybills and the like): the work of `queue:work`. */
@@ -40,7 +41,13 @@ final class QueueWorkTask implements CronTaskInterface
 
     public function run(array $options = []): string
     {
-        $stats = ($this->worker)()->work(max(1, min((int) ($options['limit'] ?? 50), 1000)));
+        $worker = ($this->worker)();
+        $stats = $worker->work(max(1, min((int) ($options['limit'] ?? 50), 1000)));
+
+        // Long work (the photos of a CSV import) has its own queue: one slice per run, after the ordinary jobs.
+        foreach ($worker->work(1, ImportPhotoQueue::QUEUE) as $key => $count) {
+            $stats[$key] += $count;
+        }
 
         return sprintf('done: %d, retried: %d, failed: %d', $stats['done'], $stats['retried'], $stats['failed']);
     }
